@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'main_navigation_screen.dart';
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
 
 class SplashScreen extends StatefulWidget {
   /// Optional screen to navigate to once the 6-second splash finishes.
@@ -38,6 +40,8 @@ class _SplashScreenState extends State<SplashScreen>
   void initState() {
     super.initState();
 
+
+
     // Animates the circular dotted loader continuously while waiting.
     _dotsController = AnimationController(
       vsync: this,
@@ -53,7 +57,7 @@ class _SplashScreenState extends State<SplashScreen>
 
     widget.onFinished?.call();
 
-    final Widget target = widget.nextScreen ?? const _PostSplashPlaceholder();
+    final Widget target = widget.nextScreen ?? const MainNavigationScreen();
 
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
@@ -205,7 +209,7 @@ class _CircularDottedLoaderPainter extends CustomPainter {
   }
 }
 
-class _PostSplashPlaceholder extends StatelessWidget {
+/*class _PostSplashPlaceholder extends StatelessWidget {
   const _PostSplashPlaceholder();
 
   @override
@@ -220,4 +224,4 @@ class _PostSplashPlaceholder extends StatelessWidget {
       ),
     );
   }
-}
+}*/
