@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import '../state /library_controller.dart';
+import 'exam_vault_tab.dart';
 import 'home_tab.dart';
 
 class MainNavigationScreen extends StatefulWidget {
@@ -9,15 +11,38 @@ class MainNavigationScreen extends StatefulWidget {
 }
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
-  int _currentIndex = 0;
+  static const Color navyBg = Color(0xFF121622);
+  static const Color navBg = Color(0xFF1A2030);
+  static const Color goldAccent = Color(0xFFD99B26);
 
-  void _openSubjectInVault(String subjectName) {
-    setState(() {
-      _currentIndex = 1; // Switches to Exam Vault tab
-    });
+  late final LibraryController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = LibraryController();
+    _controller.addListener(_onControllerChanged);
+  }
+
+  void _onControllerChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onControllerChanged);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _openSubjectInVault(String subject) {
+    _controller.setSubject(subject);
+    _controller.selectTab(1);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Filtering Exam Vault by $subjectName'),
+        content: Text('Filtered Exam Vault by $subject'),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -25,78 +50,86 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const navyBg = Color(0xFF121622);
-    const navBg = Color(0xFF1B2132);
-    const goldAccent = Color(0xFFD99B26);
-
     final pages = <Widget>[
-      HomeTab(onSubjectSelected: _openSubjectInVault),
-      const _PlaceholderTab(
-        title: 'Exam Vault',
-        subtitle: 'Search past papers & marking guides (Day 3)',
-        icon: Icons.assignment_outlined,
+      HomeTab(
+        onSubjectSelected: _openSubjectInVault,
+      ),
+      ExamVaultTab(
+        controller: _controller,
       ),
       const _PlaceholderTab(
         title: 'Offline Shelf',
-        subtitle: 'Saved papers available offline (Day 4)',
+        subtitle: 'Saved papers and marking guides for offline reading.',
         icon: Icons.inventory_2_outlined,
       ),
       const _PlaceholderTab(
         title: 'Profile',
-        subtitle: 'Student level, subjects & account settings (Day 5)',
+        subtitle: 'Student level, study preferences, and app info.',
         icon: Icons.person_outline,
       ),
     ];
 
-    return Scaffold(
-      backgroundColor: navyBg,
-      body: IndexedStack(
-        index: _currentIndex,
-        children: pages,
-      ),
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          border: Border(
-            top: BorderSide(color: Colors.white12, width: 0.8),
-          ),
+    final currentIndex = _controller.currentTabIndex;
+
+    return PopScope(
+      canPop: currentIndex == 0,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && currentIndex != 0) {
+          _controller.selectTab(0);
+        }
+      },
+      child: Scaffold(
+        backgroundColor: navyBg,
+        body: IndexedStack(
+          index: currentIndex,
+          children: pages,
         ),
-        child: BottomNavigationBar(
-          currentIndex: _currentIndex,
-          onTap: (index) => setState(() => _currentIndex = index),
-          type: BottomNavigationBarType.fixed,
-          backgroundColor: navBg,
-          selectedItemColor: goldAccent,
-          unselectedItemColor: Colors.white60,
-          selectedLabelStyle: const TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 12,
+        bottomNavigationBar: Container(
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(
+                color: Colors.white.withValues(alpha: 0.08),
+              ),
+            ),
           ),
-          unselectedLabelStyle: const TextStyle(
-            fontWeight: FontWeight.w500,
-            fontSize: 12,
+          child: BottomNavigationBar(
+            currentIndex: currentIndex,
+            onTap: _controller.selectTab,
+            type: BottomNavigationBarType.fixed,
+            backgroundColor: navBg,
+            selectedItemColor: goldAccent,
+            unselectedItemColor: Colors.white60,
+            selectedLabelStyle: const TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 12,
+            ),
+            unselectedLabelStyle: const TextStyle(
+              fontWeight: FontWeight.w400,
+              fontSize: 12,
+            ),
+            items: const [
+              BottomNavigationBarItem(
+                icon: Icon(Icons.home_outlined),
+                activeIcon: Icon(Icons.home),
+                label: 'Home',
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(Icons.assignment_outlined),
+                activeIcon: Icon(Icons.assignment),
+                label: 'Exam Vault',
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(Icons.inventory_2_outlined),
+                activeIcon: Icon(Icons.inventory_2),
+                label: 'Offline Shelf',
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(Icons.person_outline),
+                activeIcon: Icon(Icons.person),
+                label: 'Profile',
+              ),
+            ],
           ),
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.home_outlined),
-              activeIcon: Icon(Icons.home_rounded),
-              label: 'Home',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.assignment_outlined),
-              activeIcon: Icon(Icons.assignment_rounded),
-              label: 'Exam Vault',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.inventory_2_outlined),
-              activeIcon: Icon(Icons.inventory_2_rounded),
-              label: 'Offline Shelf',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.person_outline_rounded),
-              activeIcon: Icon(Icons.person_rounded),
-              label: 'Profile',
-            ),
-          ],
         ),
       ),
     );
@@ -117,9 +150,9 @@ class _PlaceholderTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF121622),
+      backgroundColor: _MainNavigationScreenState.navyBg,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF121622),
+        backgroundColor: _MainNavigationScreenState.navyBg,
         elevation: 0,
         title: Text(
           title,
@@ -135,7 +168,7 @@ class _PlaceholderTab extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 54, color: const Color(0xFFD99B26)),
+              Icon(icon, size: 52, color: _MainNavigationScreenState.goldAccent),
               const SizedBox(height: 14),
               Text(
                 title,
@@ -145,11 +178,14 @@ class _PlaceholderTab extends StatelessWidget {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Text(
                 subtitle,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70, fontSize: 14),
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 14,
+                ),
               ),
             ],
           ),
@@ -158,3 +194,5 @@ class _PlaceholderTab extends StatelessWidget {
     );
   }
 }
+
+

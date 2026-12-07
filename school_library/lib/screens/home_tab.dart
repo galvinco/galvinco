@@ -1,21 +1,66 @@
 import 'package:material_ui/material_ui.dart';
 import '../models/library_pdf.dart';
+import '../state /library_controller.dart';
 import 'pdf_viewer_screen.dart';
 
 class HomeTab extends StatelessWidget {
-  final void Function(String subjectName)? onSubjectSelected;
+  final LibraryController? controller;
+  final void Function(String subject)? onSubjectSelected;
 
-  const HomeTab({super.key, this.onSubjectSelected});
+  const HomeTab({
+    super.key,
+    this.controller,
+    this.onSubjectSelected,
+  });
 
-  // Sample recent PDF — replace with database query later
-  static const LibraryPdf _recentPdf = LibraryPdf(
+  static const Color navyBg = Color(0xFF121622);
+  static const Color cardBg = Color(0xFF1A2030);
+  static const Color goldAccent = Color(0xFFD99B26);
+
+  static const LibraryPdf _fallbackPdf = LibraryPdf(
     code: 'P425/1',
     title: 'Pure Mathematics',
     subject: 'Pure Math',
-    progress: 0.60,
+    progress: 0.0,
   );
 
-  void _openPdf(BuildContext context, LibraryPdf pdf) {
+  static const List<_SubjectTileData> _subjects = [
+    _SubjectTileData(
+      title: 'Pure Math',
+      filterSubject: 'Mathematics',
+      icon: Icons.functions,
+      tileColor: Color(0xFF2164A8),
+    ),
+    _SubjectTileData(
+      title: 'Physics',
+      filterSubject: 'Physics',
+      icon: Icons.blur_circular,
+      tileColor: Color(0xFFD19318),
+    ),
+    _SubjectTileData(
+      title: 'Entrepreneurship',
+      filterSubject: 'Entrepreneurship',
+      icon: Icons.business_center_outlined,
+      tileColor: Color(0xFF33964A),
+    ),
+    _SubjectTileData(
+      title: 'Chemistry',
+      filterSubject: 'Chemistry',
+      icon: Icons.science_outlined,
+      tileColor: Color(0xFF8C43B8),
+    ),
+  ];
+
+
+
+
+
+
+
+
+
+ void _openPdf(BuildContext context, LibraryPdf pdf) {
+    controller?.recordOpenedPdf(pdf);
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -24,34 +69,32 @@ class HomeTab extends StatelessWidget {
     );
   }
 
+
+
+
+
+
+
+
+  
+  
+
+  void _handleSubjectTap(BuildContext context, _SubjectTileData item) {
+    if (onSubjectSelected != null) {
+      onSubjectSelected!(item.filterSubject);
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Selected ${item.title}'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    const navyBg = Color(0xFF121622);
-    const cardBg = Color(0xFF1B2132);
-    const goldAccent = Color(0xFFD99B26);
-
-    final subjects = [
-      _SubjectItem(
-        title: 'Pure Math',
-        icon: Icons.functions_rounded,
-        color: const Color(0xFF3478B8),
-      ),
-      _SubjectItem(
-        title: 'Physics',
-        icon: Icons.blur_circular_rounded,
-        color: const Color(0xFFD18E1A),
-      ),
-      _SubjectItem(
-        title: 'Entrepreneurship',
-        icon: Icons.business_center_outlined,
-        color: const Color(0xFF399E5A),
-      ),
-      _SubjectItem(
-        title: 'Chemistry',
-        icon: Icons.science_outlined,
-        color: const Color(0xFF8849B8),
-      ),
-    ];
+    final activePdf = controller?.lastOpenedPdf ?? _fallbackPdf;
 
     return Scaffold(
       backgroundColor: navyBg,
@@ -65,213 +108,45 @@ class HomeTab extends StatelessWidget {
             color: Colors.white,
             fontSize: 22,
             fontWeight: FontWeight.bold,
-            letterSpacing: 0.4,
+            letterSpacing: 0.3,
           ),
         ),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Continue Revising Section
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: cardBg,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: Colors.white10),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Continue Revising',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () => _openPdf(context, _recentPdf),
-                      child: Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: navyBg,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: Colors.white12),
-                        ),
-                        child: Row(
-                          children: [
-                            // Document Thumbnail Preview
-                            Container(
-                              width: 54,
-                              height: 68,
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              padding: const EdgeInsets.all(6),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Container(
-                                    height: 5,
-                                    width: 26,
-                                    color: navyBg,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Container(
-                                    height: 3,
-                                    width: 38,
-                                    color: Colors.black38,
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Container(
-                                    height: 3,
-                                    width: 34,
-                                    color: Colors.black26,
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Container(
-                                    height: 3,
-                                    width: 30,
-                                    color: Colors.black26,
-                                  ),
-                                  const Spacer(),
-                                  Align(
-                                    alignment: Alignment.bottomRight,
-                                    child: Icon(
-                                      Icons.picture_as_pdf,
-                                      size: 14,
-                                      color: goldAccent,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            // Paper Details & Progress Bar
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    _recentPdf.code,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    _recentPdf.title,
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: ClipRRect(
-                                          borderRadius:
-                                              BorderRadius.circular(6),
-                                          child: LinearProgressIndicator(
-                                            value: _recentPdf.progress,
-                                            minHeight: 7,
-                                            backgroundColor: Colors.white12,
-                                            valueColor:
-                                                const AlwaysStoppedAnimation<
-                                                    Color>(goldAccent),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Text(
-                                        '${(_recentPdf.progress * 100).round()}%',
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              _ContinueRevisingCard(
+                pdf: activePdf,
+                onTap: () => _openPdf(context, activePdf),
               ),
-
               const SizedBox(height: 24),
-
-              // Popular Subjects Heading
               const Text(
                 'Popular Subjects',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 18,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
               const SizedBox(height: 14),
-
-              // 2x2 Popular Subjects Grid
               GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                itemCount: subjects.length,
+                itemCount: _subjects.length,
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
                   crossAxisSpacing: 14,
                   mainAxisSpacing: 14,
-                  childAspectRatio: 1.18,
+                  childAspectRatio: 1.05,
                 ),
                 itemBuilder: (context, index) {
-                  final subject = subjects[index];
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(18),
-                    onTap: () => onSubjectSelected?.call(subject.title),
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: subject.color,
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Icon(
-                            subject.icon,
-                            size: 38,
-                            color: Colors.white,
-                          ),
-                          Text(
-                            subject.title,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  final item = _subjects[index];
+                  return _SubjectCard(
+                    item: item,
+                    onTap: () => _handleSubjectTap(context, item),
                   );
                 },
               ),
@@ -283,14 +158,212 @@ class HomeTab extends StatelessWidget {
   }
 }
 
-class _SubjectItem {
-  final String title;
-  final IconData icon;
-  final Color color;
+class _ContinueRevisingCard extends StatelessWidget {
+  final LibraryPdf pdf;
+  final VoidCallback onTap;
 
-  const _SubjectItem({
+  const _ContinueRevisingCard({
+    required this.pdf,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final clampedProgress = pdf.progress.clamp(0.0, 1.0);
+    final percentLabel = '${(clampedProgress * 100).round()}%';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: HomeTab.cardBg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.08),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Continue Revising',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 14),
+          InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: onTap,
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: HomeTab.navyBg,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.06),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const _PdfDocPreview(),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          pdf.code,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          pdf.title,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: LinearProgressIndicator(
+                                  value: clampedProgress,
+                                  minHeight: 7,
+                                  backgroundColor: Colors.white12,
+                                  valueColor:
+                                      const AlwaysStoppedAnimation<Color>(
+                                    HomeTab.goldAccent,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              percentLabel,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PdfDocPreview extends StatelessWidget {
+  const _PdfDocPreview();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 54,
+      height: 68,
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(height: 4, width: 26, color: Colors.black54),
+          const SizedBox(height: 6),
+          Container(height: 3, width: 38, color: Colors.black26),
+          const SizedBox(height: 4),
+          Container(height: 3, width: 34, color: Colors.black26),
+          const SizedBox(height: 4),
+          Container(height: 3, width: 28, color: Colors.black26),
+          const Spacer(),
+          const Align(
+            alignment: Alignment.bottomRight,
+            child: Icon(
+              Icons.picture_as_pdf,
+              size: 14,
+              color: HomeTab.goldAccent,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SubjectCard extends StatelessWidget {
+  final _SubjectTileData item;
+  final VoidCallback onTap;
+
+  const _SubjectCard({
+    required this.item,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: item.tileColor,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Icon(
+              item.icon,
+              size: 38,
+              color: Colors.white,
+            ),
+            Text(
+              item.title,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SubjectTileData {
+  final String title;
+  final String filterSubject;
+  final IconData icon;
+  final Color tileColor;
+
+  const _SubjectTileData({
     required this.title,
+    required this.filterSubject,
     required this.icon,
-    required this.color,
+    required this.tileColor,
   });
 }
