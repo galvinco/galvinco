@@ -5,7 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'screens/splash_screen.dart';
 
 const String kSupabaseUrl = 'https://jmlqmmeadffjyusdwrsq.supabase.co';
-const String kSupabasePublishableKey = 'sb_publishable_YOUR_KEY_HERE';
+const String kSupabasePublishableKey = 'sb_publishable_MAWVsgMOFPCEdcoLPWGrRg_0AXIjZZR';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
