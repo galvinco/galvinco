@@ -120,7 +120,7 @@ class _SplashScreenState extends State<SplashScreen>
                     ),
                     const SizedBox(height: 18),
                     const Text(
-                      "Galvin's-Library",
+                      "Crane Vault",
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: _titleColor,

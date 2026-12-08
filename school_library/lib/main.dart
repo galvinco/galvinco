@@ -33,7 +33,7 @@ class GalvinsLibraryApp extends StatelessWidget {
     );
 
     return MaterialApp(
-      title: "Galvin's-Library",
+      title: "Crane Vault",
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
