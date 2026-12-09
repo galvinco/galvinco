@@ -6,6 +6,34 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/exam_paper.dart';
 import '../models/library_pdf.dart';
 
+class OfflinePdfItem {
+  final String id;
+  final String paperId;
+  final String code;
+  final String subject;
+  final String title; // e.g., 'Question Paper' or 'Marking Guide'
+  final String docType; // 'q_paper' or 'marking_guide'
+  final String level;
+  final int year;
+  final String? url;
+  final String? sizeLabel;
+  final double sizeBytes;
+
+  const OfflinePdfItem({
+    required this.id,
+    required this.paperId,
+    required this.code,
+    required this.subject,
+    required this.title,
+    required this.docType,
+    required this.level,
+    required this.year,
+    this.url,
+    this.sizeLabel,
+    required this.sizeBytes,
+  });
+}
+
 class LibraryController extends ChangeNotifier {
   final SupabaseClient _supabase = Supabase.instance.client;
 
@@ -14,6 +42,7 @@ class LibraryController extends ChangeNotifier {
 
   List<ExamPaper> _cachedPapers = [];
   final Map<String, double> _progressByDocKey = {};
+  final List<OfflinePdfItem> _offlineItems = [];
 
   LibraryPdf _lastOpenedPdf = const LibraryPdf(
     code: 'P425/1',
@@ -51,6 +80,85 @@ class LibraryController extends ChangeNotifier {
   bool get isLoadingVault => _isLoadingVault;
   bool get shouldShowOfflineNotice =>
       !_isOnline && !_hasShownOfflineNoticeThisVisit;
+
+  List<OfflinePdfItem> get offlineItems => List.unmodifiable(_offlineItems);
+
+  double get totalOfflineBytes =>
+      _offlineItems.fold(0.0, (sum, item) => sum + item.sizeBytes);
+
+  String get formattedOfflineStorageUsed {
+    final bytes = totalOfflineBytes;
+    if (bytes <= 0) return '0 MB';
+    final mb = bytes / (1024 * 1024);
+    if (mb < 1) {
+      final kb = bytes / 1024;
+      return '${kb.toStringAsFixed(0)} KB';
+    }
+    return '${mb.toStringAsFixed(1)} MB';
+  }
+
+  bool isDownloaded({required String paperId, required String docType}) {
+    final key = '${paperId}_$docType';
+    return _offlineItems.any((item) => item.id == key);
+  }
+
+  double _parseSizeToBytes(String? rawSize) {
+    if (rawSize == null || rawSize.trim().isEmpty) {
+      return 512 * 1024; // default 512 KB when size is not listed
+    }
+    final normalized = rawSize.trim().toLowerCase();
+    final match = RegExp(r'([\d.]+)\s*(gb|mb|kb|b)?').firstMatch(normalized);
+    if (match == null) return 512 * 1024;
+
+    final value = double.tryParse(match.group(1) ?? '') ?? 0;
+    final unit = match.group(2) ?? 'kb';
+
+    return switch (unit) {
+      'gb' => value * 1024 * 1024 * 1024,
+      'mb' => value * 1024 * 1024,
+      'kb' => value * 1024,
+      'b' => value,
+      _ => value * 1024,
+    };
+  }
+
+  void savePaperToOffline({
+    required ExamPaper paper,
+    required String docType, // 'q_paper' or 'marking_guide'
+  }) {
+    final isGuide = docType == 'marking_guide';
+    final title = isGuide ? 'Marking Guide' : 'Question Paper';
+    final url = isGuide ? paper.markingGuideUrl : paper.questionPaperUrl;
+    final sizeLabel = isGuide ? paper.markingGuideSize : paper.questionPaperSize;
+    final id = '${paper.id}_$docType';
+
+    final existingIndex = _offlineItems.indexWhere((item) => item.id == id);
+    final newItem = OfflinePdfItem(
+      id: id,
+      paperId: paper.id,
+      code: paper.code,
+      subject: paper.subject.trim().isEmpty ? 'General' : paper.subject.trim(),
+      title: title,
+      docType: docType,
+      level: paper.level,
+      year: paper.year,
+      url: url,
+      sizeLabel: sizeLabel,
+      sizeBytes: _parseSizeToBytes(sizeLabel),
+    );
+
+    if (existingIndex >= 0) {
+      _offlineItems[existingIndex] = newItem;
+    } else {
+      _offlineItems.add(newItem);
+    }
+    notifyListeners();
+  }
+
+  void removeOfflineItem(String id) {
+    _offlineItems.removeWhere((item) => item.id == id);
+    notifyListeners();
+  }
 
   String get searchQuery => _searchQuery;
   String get selectedLevel => _selectedLevel;
@@ -271,3 +379,6 @@ class LibraryController extends ChangeNotifier {
     notifyListeners();
   }
 }
+
+
+

@@ -1,3 +1,5 @@
+
+
 import 'package:material_ui/material_ui.dart';
 import '../models/exam_paper.dart';
 
@@ -22,26 +24,20 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
 
   late final TextEditingController _searchController;
 
-
-@override
- void initState() {
+  @override
+  void initState() {
     super.initState();
     _searchController = TextEditingController(
       text: widget.controller.searchQuery,
     );
     widget.controller.addListener(_onControllerUpdate);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-     widget.controller.loadVaultPapers();
+      widget.controller.loadVaultPapers();
       widget.controller.onExamVaultOpened();
       _checkOfflineNotification();
-   
     });
-
-
-
-
-  
   }
+
   @override
   void didUpdateWidget(covariant ExamVaultTab oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -99,7 +95,8 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
       _showNotice('Question paper for ${paper.code} is not available yet.');
       return;
     }
-    _showNotice('Downloading ${paper.code} Question Paper...');
+    widget.controller.savePaperToOffline(paper: paper, docType: 'q_paper');
+    _showNotice('Saved ${paper.code} Question Paper to Offline Shelf.');
   }
 
   void _handleMarkingGuide(ExamPaper paper) {
@@ -107,7 +104,8 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
       _showNotice('Marking guide for ${paper.code} is not there.');
       return;
     }
-    _showNotice('Downloading ${paper.code} Marking Guide...');
+    widget.controller.savePaperToOffline(paper: paper, docType: 'marking_guide');
+    _showNotice('Saved ${paper.code} Marking Guide to Offline Shelf.');
   }
 
   @override
@@ -144,7 +142,6 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                        // Quick toggle to test online/offline behavior during Day 3
                         TextButton.icon(
                           onPressed: () => ctrl.setOnlineStatus(!ctrl.isOnline),
                           icon: Icon(
@@ -371,6 +368,15 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
   }
 
   Widget _buildPaperCard(ExamPaper paper) {
+    final qSaved = widget.controller.isDownloaded(
+      paperId: paper.id,
+      docType: 'q_paper',
+    );
+    final guideSaved = widget.controller.isDownloaded(
+      paperId: paper.id,
+      docType: 'marking_guide',
+    );
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -450,21 +456,21 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
           Column(
             children: [
               _buildActionButton(
-                label: 'Q Paper',
+                label: qSaved ? 'Q Paper ✓' : 'Q Paper',
                 subtitle: paper.hasQuestionPaper
                     ? (paper.questionPaperSize ?? 'PDF')
                     : 'Not available',
-                icon: Icons.description_outlined,
+                icon: qSaved ? Icons.check_circle_outline : Icons.description_outlined,
                 available: paper.hasQuestionPaper,
                 onTap: () => _handleQuestionPaper(paper),
               ),
               const SizedBox(height: 8),
               _buildActionButton(
-                label: 'Marking Guide',
+                label: guideSaved ? 'Marking Guide ✓' : 'Marking Guide',
                 subtitle: paper.hasMarkingGuide
                     ? (paper.markingGuideSize ?? 'PDF')
                     : 'Not available',
-                icon: Icons.download_outlined,
+                icon: guideSaved ? Icons.check_circle_outline : Icons.download_outlined,
                 available: paper.hasMarkingGuide,
                 onTap: () => _handleMarkingGuide(paper),
               ),
@@ -584,3 +590,4 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
     );
   }
 }
+

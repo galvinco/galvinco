@@ -103,7 +103,7 @@ class HomeTab extends StatelessWidget {
         elevation: 0,
         centerTitle: true,
         title: const Text(
-          "Galvin's Library",
+          "Crane Vault",
           style: TextStyle(
             color: Colors.white,
             fontSize: 22,
