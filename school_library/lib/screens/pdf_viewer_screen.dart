@@ -1,14 +1,19 @@
-
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdf_viewer_plus/pdf_viewer_plus.dart';
 import '../models/library_pdf.dart';
+import '../state/library_controller.dart';
 
 class PdfViewerScreen extends StatefulWidget {
   final LibraryPdf document;
+  final LibraryController? controller;
 
-  const PdfViewerScreen({super.key, required this.document});
+  const PdfViewerScreen({
+    super.key,
+    required this.document,
+    this.controller,
+  });
 
   @override
   State<PdfViewerScreen> createState() => _PdfViewerScreenState();
@@ -18,10 +23,18 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   Uint8List? _localBytes;
   bool _loadingLocal = false;
   String? _loadError;
+  late double _currentProgress;
+
+  String get _docKey => widget.document.code.isNotEmpty
+      ? widget.document.code
+      : widget.document.title;
 
   @override
   void initState() {
     super.initState();
+    _currentProgress = widget.controller
+            ?.progressForDoc(_docKey, fallback: widget.document.progress) ??
+        widget.document.progress.clamp(0.0, 1.0);
     _loadLocalPdfIfAvailable();
   }
 
@@ -59,6 +72,36 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
     }
   }
 
+  void _recordRatio(double ratio) {
+    final clamped = ratio.clamp(0.0, 1.0);
+    final nextProgress = clamped > _currentProgress ? clamped : _currentProgress;
+    if (nextProgress != _currentProgress && mounted) {
+      setState(() {
+        _currentProgress = nextProgress;
+      });
+    }
+    widget.controller?.updateReadingProgress(
+      docKey: _docKey,
+      currentPage: (nextProgress * 100).round().clamp(1, 100),
+      totalPages: 100,
+    );
+  }
+
+  Widget _buildScrollTrackedViewer(Widget viewer) {
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        final maxExtent = notification.metrics.maxScrollExtent;
+        if (maxExtent > 0) {
+          final scrollRatio =
+              (notification.metrics.pixels / maxExtent).clamp(0.0, 1.0);
+          _recordRatio(scrollRatio);
+        }
+        return false;
+      },
+      child: viewer,
+    );
+  }
+
   Widget _buildViewerBody() {
     if (_loadingLocal) {
       return const Center(
@@ -67,20 +110,24 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
     }
 
     if (_localBytes != null && _localBytes!.isNotEmpty) {
-      return PdfViewer(
-        pdfData: _localBytes,
-        errorBuilder: (context, error) => _buildFallbackView(
-          'Unable to render PDF pages: $error',
+      return _buildScrollTrackedViewer(
+        PdfViewer(
+          pdfData: _localBytes,
+          errorBuilder: (context, error) => _buildFallbackView(
+            'Unable to render PDF pages: $error',
+          ),
         ),
       );
     }
 
     final url = widget.document.pdfUrl;
     if (url != null && url.trim().isNotEmpty) {
-      return PdfViewer(
-        pdfPath: url.trim(),
-        errorBuilder: (context, error) => _buildFallbackView(
-          'Unable to load PDF: $error',
+      return _buildScrollTrackedViewer(
+        PdfViewer(
+          pdfPath: url.trim(),
+          errorBuilder: (context, error) => _buildFallbackView(
+            'Unable to load PDF: $error',
+          ),
         ),
       );
     }
@@ -135,7 +182,8 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
     const cardBg = Color(0xFF1B2132);
     const goldAccent = Color(0xFFD99B26);
 
-    final percent = (widget.document.progress * 100).round();
+    final clampedProgress = _currentProgress.clamp(0.0, 1.0);
+    final percent = (clampedProgress * 100).round();
 
     return Scaffold(
       backgroundColor: navyBg,
@@ -181,7 +229,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
       body: Column(
         children: [
           LinearProgressIndicator(
-            value: widget.document.progress,
+            value: clampedProgress,
             backgroundColor: Colors.white12,
             valueColor: const AlwaysStoppedAnimation<Color>(goldAccent),
             minHeight: 3,
@@ -200,7 +248,6 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
     );
   }
 }
-
 
 
 

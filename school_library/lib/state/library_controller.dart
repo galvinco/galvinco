@@ -103,6 +103,8 @@ class OfflinePdfItem {
 
 class LibraryController extends ChangeNotifier {
   static const String _offlineStorageKey = 'crane_vault_offline_items_v1';
+  static const String _lastOpenedPdfKey = 'crane_vault_last_opened_pdf_v1';
+  static const String _progressMapKey = 'crane_vault_progress_map_v1';
 
   final SupabaseClient _supabase = Supabase.instance.client;
   final Connectivity _connectivity = Connectivity();
@@ -150,6 +152,7 @@ class LibraryController extends ChangeNotifier {
 
   Future<void> _initController() async {
     await _loadPersistedOfflineItems();
+    await _loadPersistedReadingState();
     await refreshConnectivityStatus();
     _connectivitySub =
         _connectivity.onConnectivityChanged.listen((results) async {
@@ -246,6 +249,87 @@ class LibraryController extends ChangeNotifier {
     }
   }
 
+  Future<void> _loadPersistedReadingState() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      final rawMap = prefs.getString(_progressMapKey);
+      if (rawMap != null && rawMap.isNotEmpty) {
+        final decodedMap = jsonDecode(rawMap) as Map<String, dynamic>;
+        _progressByDocKey.clear();
+        decodedMap.forEach((key, value) {
+          final parsed = value is num
+              ? value.toDouble()
+              : double.tryParse(value?.toString() ?? '') ?? 0.0;
+          _progressByDocKey[key] = parsed.clamp(0.0, 1.0);
+        });
+      }
+
+      final rawLast = prefs.getString(_lastOpenedPdfKey);
+      if (rawLast != null && rawLast.isNotEmpty) {
+        final decodedLast = jsonDecode(rawLast) as Map<String, dynamic>;
+        final code = (decodedLast['code'] ?? _lastOpenedPdf.code).toString();
+        final title =
+            (decodedLast['title'] ?? _lastOpenedPdf.title).toString();
+        final subject =
+            (decodedLast['subject'] ?? _lastOpenedPdf.subject).toString();
+        final docKey = code.isNotEmpty ? code : title;
+        final savedProgress =
+            (_progressByDocKey[docKey] ?? decodedLast['progress'] ?? 0.0);
+        final progressDouble = savedProgress is num
+            ? savedProgress.toDouble()
+            : double.tryParse(savedProgress.toString()) ?? 0.0;
+
+        String? assetPath = decodedLast['assetPath']?.toString();
+        if (!kIsWeb && (assetPath == null || assetPath.isEmpty)) {
+          final matchingItem = _offlineItems.cast<OfflinePdfItem?>().firstWhere(
+                (item) =>
+                    item != null &&
+                    (item.code == code ||
+                        '${item.subject} — ${item.title}' == title) &&
+                    item.localPath != null &&
+                    item.localPath!.isNotEmpty,
+                orElse: () => null,
+              );
+          assetPath = matchingItem?.localPath;
+        }
+
+        _lastOpenedPdf = LibraryPdf(
+          code: code,
+          title: title,
+          subject: subject,
+          progress: progressDouble.clamp(0.0, 1.0),
+          pdfUrl: decodedLast['pdfUrl']?.toString(),
+          assetPath: assetPath,
+        );
+      }
+
+      notifyListeners();
+    } catch (e) {
+      debugPrint('_loadPersistedReadingState ERROR: $e');
+    }
+  }
+
+  Future<void> _persistReadingState() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_progressMapKey, jsonEncode(_progressByDocKey));
+      await prefs.setString(
+        _lastOpenedPdfKey,
+        jsonEncode({
+          'code': _lastOpenedPdf.code,
+          'title': _lastOpenedPdf.title,
+          'subject': _lastOpenedPdf.subject,
+          'progress': _lastOpenedPdf.progress,
+          'pdfUrl': _lastOpenedPdf.pdfUrl,
+          'assetPath': _lastOpenedPdf.assetPath,
+        }),
+      );
+    } catch (e) {
+      debugPrint('_persistReadingState ERROR: $e');
+    }
+  }
+
   @override
   void dispose() {
     _connectivitySub?.cancel();
@@ -274,6 +358,10 @@ class LibraryController extends ChangeNotifier {
       return '${kb.toStringAsFixed(0)} KB';
     }
     return '${mb.toStringAsFixed(1)} MB';
+  }
+
+  double progressForDoc(String docKey, {double fallback = 0.0}) {
+    return (_progressByDocKey[docKey] ?? fallback).clamp(0.0, 1.0);
   }
 
   bool isDownloaded({required String paperId, required String docType}) {
@@ -562,7 +650,8 @@ class LibraryController extends ChangeNotifier {
     required int totalPages,
   }) {
     if (totalPages <= 0) return;
-    final ratio = (currentPage / totalPages).clamp(0.0, 1.0);
+    final clampedPage = currentPage.clamp(1, totalPages);
+    final ratio = (clampedPage / totalPages).clamp(0.0, 1.0);
     final previous = _progressByDocKey[docKey] ?? 0.0;
     final nextProgress = ratio > previous ? ratio : previous;
 
@@ -578,6 +667,7 @@ class LibraryController extends ChangeNotifier {
         assetPath: _lastOpenedPdf.assetPath,
       );
     }
+    _persistReadingState();
     notifyListeners();
   }
 
@@ -589,17 +679,33 @@ class LibraryController extends ChangeNotifier {
     );
     _progressByDocKey[docKey] = savedProgress;
 
+    String? resolvedAssetPath = pdf.assetPath;
+    if (!kIsWeb && (resolvedAssetPath == null || resolvedAssetPath.isEmpty)) {
+      final matchingItem = _offlineItems.cast<OfflinePdfItem?>().firstWhere(
+            (item) =>
+                item != null &&
+                (item.code == pdf.code ||
+                    '${item.subject} — ${item.title}' == pdf.title) &&
+                item.localPath != null &&
+                item.localPath!.isNotEmpty,
+            orElse: () => null,
+          );
+      resolvedAssetPath = matchingItem?.localPath;
+    }
+
     _lastOpenedPdf = LibraryPdf(
       code: pdf.code,
       title: pdf.title,
       subject: pdf.subject,
       progress: savedProgress,
-      pdfUrl: pdf.pdfUrl,
-      assetPath: pdf.assetPath,
+      pdfUrl: pdf.pdfUrl ?? _lastOpenedPdf.pdfUrl,
+      assetPath: resolvedAssetPath ?? _lastOpenedPdf.assetPath,
     );
+    _persistReadingState();
     notifyListeners();
   }
 }
+
 
 
 

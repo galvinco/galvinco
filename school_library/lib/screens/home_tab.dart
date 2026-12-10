@@ -51,33 +51,18 @@ class HomeTab extends StatelessWidget {
     ),
   ];
 
-
-
-
-
-
-
-
-
- void _openPdf(BuildContext context, LibraryPdf pdf) {
+  void _openPdf(BuildContext context, LibraryPdf pdf) {
     controller?.recordOpenedPdf(pdf);
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => PdfViewerScreen(document: pdf),
+        builder: (_) => PdfViewerScreen(
+          document: pdf,
+          controller: controller,
+        ),
       ),
     );
   }
-
-
-
-
-
-
-
-
-  
-  
 
   void _handleSubjectTap(BuildContext context, _SubjectTileData item) {
     if (onSubjectSelected != null) {
@@ -367,3 +352,7 @@ class _SubjectTileData {
     required this.tileColor,
   });
 }
+
+
+
+
