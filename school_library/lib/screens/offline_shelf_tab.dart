@@ -1,9 +1,6 @@
-
-
-
 import 'package:material_ui/material_ui.dart';
 import '../models/library_pdf.dart';
-import '../state /library_controller.dart';
+import '../state/library_controller.dart';
 import 'pdf_viewer_screen.dart';
 
 class OfflineShelfTab extends StatelessWidget {
@@ -21,7 +18,8 @@ class OfflineShelfTab extends StatelessWidget {
   Map<String, List<OfflinePdfItem>> _groupBySubject(List<OfflinePdfItem> items) {
     final Map<String, List<OfflinePdfItem>> grouped = {};
     for (final item in items) {
-      final subjectKey = item.subject.trim().isEmpty ? 'Other' : item.subject.trim();
+      final subjectKey =
+          item.subject.trim().isEmpty ? 'Other' : item.subject.trim();
       grouped.putIfAbsent(subjectKey, () => []).add(item);
     }
     return grouped;
@@ -34,6 +32,7 @@ class OfflineShelfTab extends StatelessWidget {
       subject: item.subject,
       progress: 0.0,
       pdfUrl: item.url,
+      assetPath: item.localPath,
     );
     controller.recordOpenedPdf(pdfDoc);
     Navigator.of(context).push(
@@ -43,8 +42,9 @@ class OfflineShelfTab extends StatelessWidget {
     );
   }
 
-  void _deleteItem(BuildContext context, OfflinePdfItem item) {
-    controller.removeOfflineItem(item.id);
+  Future<void> _deleteItem(BuildContext context, OfflinePdfItem item) async {
+    await controller.removeOfflineItem(item.id);
+    if (!context.mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.hideCurrentSnackBar();
     messenger?.showSnackBar(
@@ -60,7 +60,8 @@ class OfflineShelfTab extends StatelessWidget {
     TapDownDetails details,
     OfflinePdfItem item,
   ) async {
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox;
     final position = RelativeRect.fromRect(
       details.globalPosition & const Size(40, 40),
       Offset.zero & overlay.size,
@@ -109,7 +110,7 @@ class OfflineShelfTab extends StatelessWidget {
     if (selected == 'open') {
       _openPdfReader(context, item);
     } else if (selected == 'delete') {
-      _deleteItem(context, item);
+      await _deleteItem(context, item);
     }
   }
 
@@ -337,5 +338,7 @@ class OfflineShelfTab extends StatelessWidget {
     );
   }
 }
+
+
 
 

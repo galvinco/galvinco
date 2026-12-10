@@ -1,9 +1,7 @@
 
-
 import 'package:material_ui/material_ui.dart';
 import '../models/exam_paper.dart';
-
-import  '../state /library_controller.dart';
+import '../state/library_controller.dart';
 
 class ExamVaultTab extends StatefulWidget {
   final LibraryController controller;
@@ -32,7 +30,7 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
     );
     widget.controller.addListener(_onControllerUpdate);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      widget.controller.loadVaultPapers();
+      widget.controller.refreshConnectivityStatus();
       widget.controller.onExamVaultOpened();
       _checkOfflineNotification();
     });
@@ -90,21 +88,31 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
     );
   }
 
-  void _handleQuestionPaper(ExamPaper paper) {
+  Future<void> _handleQuestionPaper(ExamPaper paper) async {
     if (!paper.hasQuestionPaper) {
       _showNotice('Question paper for ${paper.code} is not available yet.');
       return;
     }
-    widget.controller.savePaperToOffline(paper: paper, docType: 'q_paper');
+    _showNotice('Downloading ${paper.code} Question Paper...');
+    await widget.controller.savePaperToOffline(
+      paper: paper,
+      docType: 'q_paper',
+    );
+    if (!mounted) return;
     _showNotice('Saved ${paper.code} Question Paper to Offline Shelf.');
   }
 
-  void _handleMarkingGuide(ExamPaper paper) {
+  Future<void> _handleMarkingGuide(ExamPaper paper) async {
     if (!paper.hasMarkingGuide) {
       _showNotice('Marking guide for ${paper.code} is not there.');
       return;
     }
-    widget.controller.savePaperToOffline(paper: paper, docType: 'marking_guide');
+    _showNotice('Downloading ${paper.code} Marking Guide...');
+    await widget.controller.savePaperToOffline(
+      paper: paper,
+      docType: 'marking_guide',
+    );
+    if (!mounted) return;
     _showNotice('Saved ${paper.code} Marking Guide to Offline Shelf.');
   }
 
@@ -143,7 +151,7 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
                           ),
                         ),
                         TextButton.icon(
-                          onPressed: () => ctrl.setOnlineStatus(!ctrl.isOnline),
+                          onPressed: () => ctrl.refreshConnectivityStatus(),
                           icon: Icon(
                             ctrl.isOnline ? Icons.wifi : Icons.wifi_off,
                             size: 18,
@@ -590,4 +598,3 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
     );
   }
 }
-

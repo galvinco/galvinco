@@ -1,7 +1,13 @@
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/exam_paper.dart';
 import '../models/library_pdf.dart';
@@ -11,11 +17,12 @@ class OfflinePdfItem {
   final String paperId;
   final String code;
   final String subject;
-  final String title; // e.g., 'Question Paper' or 'Marking Guide'
-  final String docType; // 'q_paper' or 'marking_guide'
+  final String title;
+  final String docType;
   final String level;
   final int year;
   final String? url;
+  final String? localPath;
   final String? sizeLabel;
   final double sizeBytes;
 
@@ -29,13 +36,77 @@ class OfflinePdfItem {
     required this.level,
     required this.year,
     this.url,
+    this.localPath,
     this.sizeLabel,
     required this.sizeBytes,
   });
+
+  OfflinePdfItem copyWith({
+    String? localPath,
+    double? sizeBytes,
+  }) {
+    return OfflinePdfItem(
+      id: id,
+      paperId: paperId,
+      code: code,
+      subject: subject,
+      title: title,
+      docType: docType,
+      level: level,
+      year: year,
+      url: url,
+      localPath: localPath ?? this.localPath,
+      sizeLabel: sizeLabel,
+      sizeBytes: sizeBytes ?? this.sizeBytes,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'paperId': paperId,
+        'code': code,
+        'subject': subject,
+        'title': title,
+        'docType': docType,
+        'level': level,
+        'year': year,
+        'url': url,
+        'localPath': localPath,
+        'sizeLabel': sizeLabel,
+        'sizeBytes': sizeBytes,
+      };
+
+  factory OfflinePdfItem.fromJson(Map<String, dynamic> json) {
+    final rawSize = json['sizeBytes'];
+    final parsedBytes = rawSize is num
+        ? rawSize.toDouble()
+        : double.tryParse(rawSize?.toString() ?? '') ?? 0.0;
+
+    return OfflinePdfItem(
+      id: (json['id'] ?? '').toString(),
+      paperId: (json['paperId'] ?? '').toString(),
+      code: (json['code'] ?? '').toString(),
+      subject: (json['subject'] ?? 'General').toString(),
+      title: (json['title'] ?? '').toString(),
+      docType: (json['docType'] ?? 'q_paper').toString(),
+      level: (json['level'] ?? '').toString(),
+      year: json['year'] is int
+          ? json['year'] as int
+          : int.tryParse(json['year']?.toString() ?? '') ?? 0,
+      url: json['url']?.toString(),
+      localPath: json['localPath']?.toString(),
+      sizeLabel: json['sizeLabel']?.toString(),
+      sizeBytes: parsedBytes,
+    );
+  }
 }
 
 class LibraryController extends ChangeNotifier {
+  static const String _offlineStorageKey = 'crane_vault_offline_items_v1';
+
   final SupabaseClient _supabase = Supabase.instance.client;
+  final Connectivity _connectivity = Connectivity();
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
 
   int _currentTabIndex = 0;
   final List<int> _tabHistory = [0];
@@ -73,6 +144,114 @@ class LibraryController extends ChangeNotifier {
   List<ExamPaper> _allPapers = [];
   bool _isLoadingVault = false;
 
+  LibraryController() {
+    _initController();
+  }
+
+  Future<void> _initController() async {
+    await _loadPersistedOfflineItems();
+    await refreshConnectivityStatus();
+    _connectivitySub =
+        _connectivity.onConnectivityChanged.listen((results) async {
+      await _applyConnectivityResults(results);
+    });
+  }
+
+  Future<void> refreshConnectivityStatus() async {
+    try {
+      final results = await _connectivity.checkConnectivity();
+      await _applyConnectivityResults(results);
+    } catch (_) {
+      // Keep current state if check fails
+    }
+  }
+
+  Future<void> _applyConnectivityResults(
+      List<ConnectivityResult> results) async {
+    final hasInterface = results.any((r) => r != ConnectivityResult.none);
+    bool reachable = false;
+    if (hasInterface) {
+      if (kIsWeb) {
+        reachable = true;
+      } else {
+        try {
+          final lookup = await InternetAddress.lookup('example.com')
+              .timeout(const Duration(seconds: 3));
+          reachable =
+              lookup.isNotEmpty && lookup.first.rawAddress.isNotEmpty;
+        } catch (_) {
+          reachable = false;
+        }
+      }
+    }
+
+    final previous = _isOnline;
+    _isOnline = reachable;
+    if (previous != _isOnline) {
+      _hasShownOfflineNoticeThisVisit = false;
+      if (_isOnline && _currentTabIndex == 1) {
+        loadVaultPapers(
+          subject: _selectedSubject == 'All' ? null : _selectedSubject,
+        );
+      }
+      notifyListeners();
+    }
+  }
+
+  Future<void> _loadPersistedOfflineItems() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_offlineStorageKey);
+      if (raw == null || raw.isEmpty) return;
+
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      final restored = <OfflinePdfItem>[];
+
+      for (final entry in decoded) {
+        final item =
+            OfflinePdfItem.fromJson(Map<String, dynamic>.from(entry as Map));
+        if (!kIsWeb && item.localPath != null && item.localPath!.isNotEmpty) {
+          final file = File(item.localPath!);
+          if (await file.exists()) {
+            final len = await file.length();
+            restored.add(
+              item.copyWith(
+                sizeBytes: len > 0 ? len.toDouble() : item.sizeBytes,
+              ),
+            );
+          }
+        } else {
+          restored.add(item);
+        }
+      }
+
+      _offlineItems
+        ..clear()
+        ..addAll(restored);
+      notifyListeners();
+    } catch (e) {
+      debugPrint('_loadPersistedOfflineItems ERROR: $e');
+    }
+  }
+
+  Future<void> _persistOfflineItems() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final encoded = jsonEncode(
+        _offlineItems.map((e) => e.toJson()).toList(),
+      );
+      await prefs.setString(_offlineStorageKey, encoded);
+    } catch (e) {
+      debugPrint('_persistOfflineItems ERROR: $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    _connectivitySub?.cancel();
+    super.dispose();
+  }
+
   int get currentTabIndex => _currentTabIndex;
   bool get canPopTabHistory => _tabHistory.length > 1;
   LibraryPdf get lastOpenedPdf => _lastOpenedPdf;
@@ -104,10 +283,11 @@ class LibraryController extends ChangeNotifier {
 
   double _parseSizeToBytes(String? rawSize) {
     if (rawSize == null || rawSize.trim().isEmpty) {
-      return 512 * 1024; // default 512 KB when size is not listed
+      return 512 * 1024;
     }
     final normalized = rawSize.trim().toLowerCase();
-    final match = RegExp(r'([\d.]+)\s*(gb|mb|kb|b)?').firstMatch(normalized);
+    final match =
+        RegExp(r'([\d.]+)\s*(gb|mb|kb|b)?').firstMatch(normalized);
     if (match == null) return 512 * 1024;
 
     final value = double.tryParse(match.group(1) ?? '') ?? 0;
@@ -122,15 +302,38 @@ class LibraryController extends ChangeNotifier {
     };
   }
 
-  void savePaperToOffline({
+  Future<bool> savePaperToOffline({
     required ExamPaper paper,
-    required String docType, // 'q_paper' or 'marking_guide'
-  }) {
+    required String docType,
+  }) async {
     final isGuide = docType == 'marking_guide';
     final title = isGuide ? 'Marking Guide' : 'Question Paper';
     final url = isGuide ? paper.markingGuideUrl : paper.questionPaperUrl;
     final sizeLabel = isGuide ? paper.markingGuideSize : paper.questionPaperSize;
     final id = '${paper.id}_$docType';
+
+    String? savedFilePath;
+    double actualBytes = _parseSizeToBytes(sizeLabel);
+
+    if (!kIsWeb && url != null && url.trim().isNotEmpty) {
+      try {
+        final response = await http.get(Uri.parse(url.trim()));
+        if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
+          final dir = await getApplicationDocumentsDirectory();
+          final shelfDir = Directory('${dir.path}/offline_shelf');
+          if (!await shelfDir.exists()) {
+            await shelfDir.create(recursive: true);
+          }
+          final safeName = id.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+          final file = File('${shelfDir.path}/$safeName.pdf');
+          await file.writeAsBytes(response.bodyBytes, flush: true);
+          savedFilePath = file.path;
+          actualBytes = response.bodyBytes.length.toDouble();
+        }
+      } catch (e) {
+        debugPrint('PDF download error ($id): $e');
+      }
+    }
 
     final existingIndex = _offlineItems.indexWhere((item) => item.id == id);
     final newItem = OfflinePdfItem(
@@ -143,8 +346,9 @@ class LibraryController extends ChangeNotifier {
       level: paper.level,
       year: paper.year,
       url: url,
+      localPath: savedFilePath,
       sizeLabel: sizeLabel,
-      sizeBytes: _parseSizeToBytes(sizeLabel),
+      sizeBytes: actualBytes,
     );
 
     if (existingIndex >= 0) {
@@ -152,12 +356,28 @@ class LibraryController extends ChangeNotifier {
     } else {
       _offlineItems.add(newItem);
     }
+
+    await _persistOfflineItems();
     notifyListeners();
+    return true;
   }
 
-  void removeOfflineItem(String id) {
-    _offlineItems.removeWhere((item) => item.id == id);
-    notifyListeners();
+  Future<void> removeOfflineItem(String id) async {
+    final index = _offlineItems.indexWhere((item) => item.id == id);
+    if (index >= 0) {
+      final target = _offlineItems[index];
+      if (!kIsWeb && target.localPath != null && target.localPath!.isNotEmpty) {
+        try {
+          final file = File(target.localPath!);
+          if (await file.exists()) {
+            await file.delete();
+          }
+        } catch (_) {}
+      }
+      _offlineItems.removeAt(index);
+      await _persistOfflineItems();
+      notifyListeners();
+    }
   }
 
   String get searchQuery => _searchQuery;
@@ -214,6 +434,7 @@ class LibraryController extends ChangeNotifier {
   }
 
   void onExamVaultOpened() {
+    refreshConnectivityStatus();
     if (!_isOnline) {
       _hasShownOfflineNoticeThisVisit = true;
     }
