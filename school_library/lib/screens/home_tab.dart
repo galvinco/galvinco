@@ -1,3 +1,4 @@
+
 import 'package:material_ui/material_ui.dart';
 import '../models/library_pdf.dart';
 import '../state/library_controller.dart';
@@ -16,13 +17,6 @@ class HomeTab extends StatelessWidget {
   static const Color navyBg = Color(0xFF121622);
   static const Color cardBg = Color(0xFF1A2030);
   static const Color goldAccent = Color(0xFFD99B26);
-
-  static const LibraryPdf _fallbackPdf = LibraryPdf(
-    code: 'P425/1',
-    title: 'Pure Mathematics',
-    subject: 'Pure Math',
-    progress: 0.0,
-  );
 
   static const List<_SubjectTileData> _subjects = [
     _SubjectTileData(
@@ -52,12 +46,25 @@ class HomeTab extends StatelessWidget {
   ];
 
   void _openPdf(BuildContext context, LibraryPdf pdf) {
-    controller?.recordOpenedPdf(pdf);
+    final docKey = pdf.code.isNotEmpty ? pdf.code : pdf.title;
+    final savedProgress =
+        controller?.progressForDoc(docKey, fallback: pdf.progress) ??
+            pdf.progress;
+    final docToOpen = LibraryPdf(
+      code: pdf.code,
+      title: pdf.title,
+      subject: pdf.subject,
+      progress: savedProgress,
+      pdfUrl: pdf.pdfUrl,
+      assetPath: pdf.assetPath,
+    );
+
+    controller?.recordOpenedPdf(docToOpen);
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => PdfViewerScreen(
-          document: pdf,
+          document: docToOpen,
           controller: controller,
         ),
       ),
@@ -79,7 +86,14 @@ class HomeTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activePdf = controller?.lastOpenedPdf ?? _fallbackPdf;
+    final activePdf = controller?.lastOpenedPdf;
+    final docKey = activePdf == null
+        ? ''
+        : (activePdf.code.isNotEmpty ? activePdf.code : activePdf.title);
+    final liveProgress = activePdf == null
+        ? 0.0
+        : (controller?.progressForDoc(docKey, fallback: activePdf.progress) ??
+            activePdf.progress);
 
     return Scaffold(
       backgroundColor: navyBg,
@@ -105,7 +119,10 @@ class HomeTab extends StatelessWidget {
             children: [
               _ContinueRevisingCard(
                 pdf: activePdf,
-                onTap: () => _openPdf(context, activePdf),
+                progress: liveProgress,
+                onTap: activePdf == null
+                    ? null
+                    : () => _openPdf(context, activePdf),
               ),
               const SizedBox(height: 24),
               const Text(
@@ -144,18 +161,22 @@ class HomeTab extends StatelessWidget {
 }
 
 class _ContinueRevisingCard extends StatelessWidget {
-  final LibraryPdf pdf;
-  final VoidCallback onTap;
+  final LibraryPdf? pdf;
+  final double progress;
+  final VoidCallback? onTap;
 
   const _ContinueRevisingCard({
     required this.pdf,
+    required this.progress,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final clampedProgress = pdf.progress.clamp(0.0, 1.0);
+    final clampedProgress = progress.clamp(0.0, 1.0);
     final percentLabel = '${(clampedProgress * 100).round()}%';
+    final codeText = pdf?.code ?? '';
+    final titleText = pdf?.title ?? '';
 
     return Container(
       width: double.infinity,
@@ -200,7 +221,7 @@ class _ContinueRevisingCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          pdf.code,
+                          codeText,
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 16,
@@ -209,7 +230,7 @@ class _ContinueRevisingCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          pdf.title,
+                          titleText,
                           style: const TextStyle(
                             color: Colors.white70,
                             fontSize: 14,
@@ -352,7 +373,6 @@ class _SubjectTileData {
     required this.tileColor,
   });
 }
-
 
 
 

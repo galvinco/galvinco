@@ -1,3 +1,4 @@
+
 import 'package:material_ui/material_ui.dart';
 import '../models/library_pdf.dart';
 import '../state/library_controller.dart';
@@ -26,18 +27,26 @@ class OfflineShelfTab extends StatelessWidget {
   }
 
   void _openPdfReader(BuildContext context, OfflinePdfItem item) {
+    final docKey = item.code.isNotEmpty
+        ? item.code
+        : '${item.subject} — ${item.title}';
+    final savedProgress = controller.progressForDoc(docKey, fallback: 0.0);
+
     final pdfDoc = LibraryPdf(
       code: item.code,
       title: '${item.subject} — ${item.title}',
       subject: item.subject,
-      progress: 0.0,
+      progress: savedProgress,
       pdfUrl: item.url,
       assetPath: item.localPath,
     );
     controller.recordOpenedPdf(pdfDoc);
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => PdfViewerScreen(document: pdfDoc),
+        builder: (_) => PdfViewerScreen(
+          document: pdfDoc,
+          controller: controller,
+        ),
       ),
     );
   }
@@ -338,7 +347,5 @@ class OfflineShelfTab extends StatelessWidget {
     );
   }
 }
-
-
 
 

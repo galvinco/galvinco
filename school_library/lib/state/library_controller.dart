@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -117,13 +116,7 @@ class LibraryController extends ChangeNotifier {
   final Map<String, double> _progressByDocKey = {};
   final List<OfflinePdfItem> _offlineItems = [];
 
-  LibraryPdf _lastOpenedPdf = const LibraryPdf(
-    code: 'P425/1',
-    title: 'Pure Mathematics',
-    subject: 'Mathematics',
-    progress: 0.0,
-    pdfUrl: 'https://example.com/p425_1.pdf',
-  );
+  LibraryPdf? _lastOpenedPdf;
 
   bool _isOnline = true;
   bool _hasShownOfflineNoticeThisVisit = false;
@@ -268,11 +261,9 @@ class LibraryController extends ChangeNotifier {
       final rawLast = prefs.getString(_lastOpenedPdfKey);
       if (rawLast != null && rawLast.isNotEmpty) {
         final decodedLast = jsonDecode(rawLast) as Map<String, dynamic>;
-        final code = (decodedLast['code'] ?? _lastOpenedPdf.code).toString();
-        final title =
-            (decodedLast['title'] ?? _lastOpenedPdf.title).toString();
-        final subject =
-            (decodedLast['subject'] ?? _lastOpenedPdf.subject).toString();
+        final code = (decodedLast['code'] ?? '').toString();
+        final title = (decodedLast['title'] ?? '').toString();
+        final subject = (decodedLast['subject'] ?? '').toString();
         final docKey = code.isNotEmpty ? code : title;
         final savedProgress =
             (_progressByDocKey[docKey] ?? decodedLast['progress'] ?? 0.0);
@@ -285,7 +276,7 @@ class LibraryController extends ChangeNotifier {
           final matchingItem = _offlineItems.cast<OfflinePdfItem?>().firstWhere(
                 (item) =>
                     item != null &&
-                    (item.code == code ||
+                    ((code.isNotEmpty && item.code == code) ||
                         '${item.subject} — ${item.title}' == title) &&
                     item.localPath != null &&
                     item.localPath!.isNotEmpty,
@@ -294,14 +285,16 @@ class LibraryController extends ChangeNotifier {
           assetPath = matchingItem?.localPath;
         }
 
-        _lastOpenedPdf = LibraryPdf(
-          code: code,
-          title: title,
-          subject: subject,
-          progress: progressDouble.clamp(0.0, 1.0),
-          pdfUrl: decodedLast['pdfUrl']?.toString(),
-          assetPath: assetPath,
-        );
+        if (code.isNotEmpty || title.isNotEmpty) {
+          _lastOpenedPdf = LibraryPdf(
+            code: code,
+            title: title,
+            subject: subject,
+            progress: progressDouble.clamp(0.0, 1.0),
+            pdfUrl: decodedLast['pdfUrl']?.toString(),
+            assetPath: assetPath,
+          );
+        }
       }
 
       notifyListeners();
@@ -314,17 +307,20 @@ class LibraryController extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_progressMapKey, jsonEncode(_progressByDocKey));
-      await prefs.setString(
-        _lastOpenedPdfKey,
-        jsonEncode({
-          'code': _lastOpenedPdf.code,
-          'title': _lastOpenedPdf.title,
-          'subject': _lastOpenedPdf.subject,
-          'progress': _lastOpenedPdf.progress,
-          'pdfUrl': _lastOpenedPdf.pdfUrl,
-          'assetPath': _lastOpenedPdf.assetPath,
-        }),
-      );
+      final currentLast = _lastOpenedPdf;
+      if (currentLast != null) {
+        await prefs.setString(
+          _lastOpenedPdfKey,
+          jsonEncode({
+            'code': currentLast.code,
+            'title': currentLast.title,
+            'subject': currentLast.subject,
+            'progress': currentLast.progress,
+            'pdfUrl': currentLast.pdfUrl,
+            'assetPath': currentLast.assetPath,
+          }),
+        );
+      }
     } catch (e) {
       debugPrint('_persistReadingState ERROR: $e');
     }
@@ -338,7 +334,7 @@ class LibraryController extends ChangeNotifier {
 
   int get currentTabIndex => _currentTabIndex;
   bool get canPopTabHistory => _tabHistory.length > 1;
-  LibraryPdf get lastOpenedPdf => _lastOpenedPdf;
+  LibraryPdf? get lastOpenedPdf => _lastOpenedPdf;
   bool get isOnline => _isOnline;
   bool get isLoadingVault => _isLoadingVault;
   bool get shouldShowOfflineNotice =>
@@ -657,14 +653,16 @@ class LibraryController extends ChangeNotifier {
 
     _progressByDocKey[docKey] = nextProgress;
 
-    if (_lastOpenedPdf.code == docKey || _lastOpenedPdf.title == docKey) {
+    final currentLast = _lastOpenedPdf;
+    if (currentLast != null &&
+        (currentLast.code == docKey || currentLast.title == docKey)) {
       _lastOpenedPdf = LibraryPdf(
-        code: _lastOpenedPdf.code,
-        title: _lastOpenedPdf.title,
-        subject: _lastOpenedPdf.subject,
+        code: currentLast.code,
+        title: currentLast.title,
+        subject: currentLast.subject,
         progress: nextProgress,
-        pdfUrl: _lastOpenedPdf.pdfUrl,
-        assetPath: _lastOpenedPdf.assetPath,
+        pdfUrl: currentLast.pdfUrl,
+        assetPath: currentLast.assetPath,
       );
     }
     _persistReadingState();
@@ -698,8 +696,8 @@ class LibraryController extends ChangeNotifier {
       title: pdf.title,
       subject: pdf.subject,
       progress: savedProgress,
-      pdfUrl: pdf.pdfUrl ?? _lastOpenedPdf.pdfUrl,
-      assetPath: resolvedAssetPath ?? _lastOpenedPdf.assetPath,
+      pdfUrl: pdf.pdfUrl,
+      assetPath: resolvedAssetPath,
     );
     _persistReadingState();
     notifyListeners();
