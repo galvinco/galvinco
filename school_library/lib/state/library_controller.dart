@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -464,6 +463,37 @@ class LibraryController extends ChangeNotifier {
     }
   }
 
+  Future<void> clearReadingProgress() async {
+    _progressByDocKey.clear();
+    _lastOpenedPdf = null;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_progressMapKey);
+      await prefs.remove(_lastOpenedPdfKey);
+    } catch (e) {
+      debugPrint('clearReadingProgress ERROR: $e');
+    }
+    notifyListeners();
+  }
+
+  Future<void> clearOfflineCache() async {
+    if (!kIsWeb) {
+      for (final item in _offlineItems) {
+        if (item.localPath != null && item.localPath!.isNotEmpty) {
+          try {
+            final file = File(item.localPath!);
+            if (await file.exists()) {
+              await file.delete();
+            }
+          } catch (_) {}
+        }
+      }
+    }
+    _offlineItems.clear();
+    await _persistOfflineItems();
+    notifyListeners();
+  }
+
   String get searchQuery => _searchQuery;
   String get selectedLevel => _selectedLevel;
   String get selectedSubject => _selectedSubject;
@@ -703,7 +733,3 @@ class LibraryController extends ChangeNotifier {
     notifyListeners();
   }
 }
-
-
-
-

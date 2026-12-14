@@ -1,9 +1,14 @@
 
+
+
+
+
 import 'package:material_ui/material_ui.dart';
 import '../state/library_controller.dart';
 import 'exam_vault_tab.dart';
 import 'home_tab.dart';
 import 'offline_shelf_tab.dart';
+import 'profile_tab.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   const MainNavigationScreen({super.key});
@@ -63,10 +68,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       OfflineShelfTab(
         controller: _controller,
       ),
-      const _PlaceholderTab(
-        title: 'Profile',
-        subtitle: 'Student level, study preferences, and app info.',
-        icon: Icons.person_outline,
+      ProfileTab(
+        controller: _controller,
       ),
     ];
 
@@ -136,65 +139,3 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     );
   }
 }
-
-class _PlaceholderTab extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final IconData icon;
-
-  const _PlaceholderTab({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _MainNavigationScreenState.navyBg,
-      appBar: AppBar(
-        backgroundColor: _MainNavigationScreenState.navyBg,
-        elevation: 0,
-        title: Text(
-          title,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 52, color: _MainNavigationScreenState.goldAccent),
-              const SizedBox(height: 14),
-              Text(
-                title,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 14,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-
-
