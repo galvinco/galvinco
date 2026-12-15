@@ -1,7 +1,7 @@
-
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart';        
 import '../models/library_pdf.dart';
 import '../state/library_controller.dart';
+import '../widgets/bottom_anchor_banner.dart';
 import 'pdf_viewer_screen.dart';
 
 class HomeTab extends StatelessWidget {
@@ -112,48 +112,59 @@ class HomeTab extends StatelessWidget {
         ),
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _ContinueRevisingCard(
-                pdf: activePdf,
-                progress: liveProgress,
-                onTap: activePdf == null
-                    ? null
-                    : () => _openPdf(context, activePdf),
-              ),
-              const SizedBox(height: 24),
-              const Text(
-                'Popular Subjects',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _ContinueRevisingCard(
+                      pdf: activePdf,
+                      progress: liveProgress,
+                      onTap: activePdf == null
+                          ? null
+                          : () => _openPdf(context, activePdf),
+                    ),
+                    const SizedBox(height: 24),
+                    const Text(
+                      'Popular Subjects',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: _subjects.length,
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        crossAxisSpacing: 14,
+                        mainAxisSpacing: 14,
+                        childAspectRatio: 1.05,
+                      ),
+                      itemBuilder: (context, index) {
+                        final item = _subjects[index];
+                        return _SubjectCard(
+                          item: item,
+                          onTap: () => _handleSubjectTap(context, item),
+                        );
+                      },
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 14),
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _subjects.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: 14,
-                  mainAxisSpacing: 14,
-                  childAspectRatio: 1.05,
-                ),
-                itemBuilder: (context, index) {
-                  final item = _subjects[index];
-                  return _SubjectCard(
-                    item: item,
-                    onTap: () => _handleSubjectTap(context, item),
-                  );
-                },
-              ),
-            ],
-          ),
+            ),
+            const BottomAnchorBanner(
+              placement: AnchorBannerPlacement.home,
+              backgroundColor: navyBg,
+            ),
+          ],
         ),
       ),
     );

@@ -1,7 +1,7 @@
-
 import 'package:material_ui/material_ui.dart';
 import '../models/exam_paper.dart';
 import '../state/library_controller.dart';
+import '../widgets/bottom_anchor_banner.dart';
 
 class ExamVaultTab extends StatefulWidget {
   final LibraryController controller;
@@ -131,142 +131,162 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
     return Scaffold(
       backgroundColor: _bgNavy,
       body: SafeArea(
-        child: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Exam Vault',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold,
+        child: Column(
+          children: [
+            Expanded(
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Exam Vault',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              TextButton.icon(
+                                onPressed: () =>
+                                    ctrl.refreshConnectivityStatus(),
+                                icon: Icon(
+                                  ctrl.isOnline ? Icons.wifi : Icons.wifi_off,
+                                  size: 18,
+                                  color:
+                                      ctrl.isOnline ? _gold : Colors.redAccent,
+                                ),
+                                label: Text(
+                                  ctrl.isOnline ? 'Online' : 'Offline',
+                                  style: TextStyle(
+                                    color:
+                                        ctrl.isOnline ? _gold : Colors.redAccent,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                        TextButton.icon(
-                          onPressed: () => ctrl.refreshConnectivityStatus(),
-                          icon: Icon(
-                            ctrl.isOnline ? Icons.wifi : Icons.wifi_off,
-                            size: 18,
-                            color: ctrl.isOnline ? _gold : Colors.redAccent,
-                          ),
-                          label: Text(
-                            ctrl.isOnline ? 'Online' : 'Offline',
-                            style: TextStyle(
-                              color: ctrl.isOnline ? _gold : Colors.redAccent,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _searchController,
+                            onChanged: ctrl.setSearchQuery,
+                            style: const TextStyle(color: Colors.white),
+                            decoration: InputDecoration(
+                              hintText:
+                                  'Search paper code or topic (e.g., P510/2, Calculus...)',
+                              hintStyle: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.55),
+                                fontSize: 13,
+                              ),
+                              prefixIcon: const Icon(
+                                Icons.search,
+                                color: Colors.white70,
+                              ),
+                              suffixIcon: ctrl.searchQuery.isNotEmpty
+                                  ? IconButton(
+                                      icon: const Icon(
+                                        Icons.clear,
+                                        color: Colors.white70,
+                                      ),
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        ctrl.setSearchQuery('');
+                                      },
+                                    )
+                                  : null,
+                              filled: true,
+                              fillColor: _cardNavy,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide.none,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _searchController,
-                      onChanged: ctrl.setSearchQuery,
-                      style: const TextStyle(color: Colors.white),
-                      decoration: InputDecoration(
-                        hintText:
-                            'Search paper code or topic (e.g., P510/2, Calculus...)',
-                        hintStyle: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.55),
-                          fontSize: 13,
-                        ),
-                        prefixIcon: const Icon(Icons.search, color: Colors.white70),
-                        suffixIcon: ctrl.searchQuery.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear, color: Colors.white70),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  ctrl.setSearchQuery('');
-                                },
-                              )
-                            : null,
-                        filled: true,
-                        fillColor: _cardNavy,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none,
-                        ),
+                          const SizedBox(height: 12),
+                          _buildChipRow(
+                            items: ctrl.levels,
+                            isSelected: (item) => ctrl.selectedLevel == item,
+                            labelFor: (item) => item,
+                            onTap: (item) => ctrl.setLevel(item),
+                          ),
+                          const SizedBox(height: 8),
+                          _buildChipRow(
+                            items: ctrl.subjects,
+                            isSelected: (item) => ctrl.selectedSubject == item,
+                            labelFor: (item) => item,
+                            onTap: (item) => ctrl.setSubject(item),
+                          ),
+                          const SizedBox(height: 8),
+                          _buildYearRow(ctrl),
+                          const SizedBox(height: 12),
+                          if (!ctrl.isOnline) _buildOfflineBanner(ctrl),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    _buildChipRow(
-                      items: ctrl.levels,
-                      isSelected: (item) => ctrl.selectedLevel == item,
-                      labelFor: (item) => item,
-                      onTap: (item) => ctrl.setLevel(item),
+                  ),
+                  if (ctrl.isLoadingVault)
+                    const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: CircularProgressIndicator(color: _gold),
+                      ),
+                    )
+                  else if (!ctrl.isOnline)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: _buildEmptyState(
+                        icon: Icons.cloud_off,
+                        title: 'No internet connection',
+                        subtitle:
+                            'Showing no files from the database. Connect to the internet to load exam papers.',
+                        actionLabel: 'Retry',
+                        onAction: () => ctrl.onExamVaultOpened(),
+                      ),
+                    )
+                  else if (papers.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: _buildEmptyState(
+                        icon: Icons.filter_list_off,
+                        title: 'No matching papers',
+                        subtitle:
+                            'Try adjusting your search or filter selections.',
+                        actionLabel: 'Reset Filters',
+                        onAction: ctrl.resetFilters,
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                      sliver: SliverList.builder(
+                        itemCount: papers.length,
+                        itemBuilder: (context, index) {
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: _buildPaperCard(papers[index]),
+                          );
+                        },
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    _buildChipRow(
-                      items: ctrl.subjects,
-                      isSelected: (item) => ctrl.selectedSubject == item,
-                      labelFor: (item) => item,
-                      onTap: (item) => ctrl.setSubject(item),
-                    ),
-                    const SizedBox(height: 8),
-                    _buildYearRow(ctrl),
-                    const SizedBox(height: 12),
-                    if (!ctrl.isOnline) _buildOfflineBanner(ctrl),
-                  ],
-                ),
+                ],
               ),
             ),
-            if (ctrl.isLoadingVault)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: CircularProgressIndicator(color: _gold),
-                ),
-              )
-            else if (!ctrl.isOnline)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: _buildEmptyState(
-                  icon: Icons.cloud_off,
-                  title: 'No internet connection',
-                  subtitle:
-                      'Showing no files from the database. Connect to the internet to load exam papers.',
-                  actionLabel: 'Retry',
-                  onAction: () => ctrl.onExamVaultOpened(),
-                ),
-              )
-            else if (papers.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: _buildEmptyState(
-                  icon: Icons.filter_list_off,
-                  title: 'No matching papers',
-                  subtitle: 'Try adjusting your search or filter selections.',
-                  actionLabel: 'Reset Filters',
-                  onAction: ctrl.resetFilters,
-                ),
-              )
-            else
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                sliver: SliverList.builder(
-                  itemCount: papers.length,
-                  itemBuilder: (context, index) {
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: _buildPaperCard(papers[index]),
-                    );
-                  },
-                ),
-              ),
+            const BottomAnchorBanner(
+              placement: AnchorBannerPlacement.examVault,
+              backgroundColor: _bgNavy,
+            ),
           ],
         ),
       ),
@@ -468,7 +488,9 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
                 subtitle: paper.hasQuestionPaper
                     ? (paper.questionPaperSize ?? 'PDF')
                     : 'Not available',
-                icon: qSaved ? Icons.check_circle_outline : Icons.description_outlined,
+                icon: qSaved
+                    ? Icons.check_circle_outline
+                    : Icons.description_outlined,
                 available: paper.hasQuestionPaper,
                 onTap: () => _handleQuestionPaper(paper),
               ),
@@ -478,7 +500,9 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
                 subtitle: paper.hasMarkingGuide
                     ? (paper.markingGuideSize ?? 'PDF')
                     : 'Not available',
-                icon: guideSaved ? Icons.check_circle_outline : Icons.download_outlined,
+                icon: guideSaved
+                    ? Icons.check_circle_outline
+                    : Icons.download_outlined,
                 available: paper.hasMarkingGuide,
                 onTap: () => _handleMarkingGuide(paper),
               ),
@@ -598,3 +622,7 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
     );
   }
 }
+
+
+
+

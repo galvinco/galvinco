@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../state/library_controller.dart';
+import '../widgets/bottom_anchor_banner.dart';
 
 class ProfileTab extends StatelessWidget {
   final LibraryController controller;
@@ -77,6 +78,113 @@ class ProfileTab extends StatelessWidget {
           context,
           'No mail app found. Copied $_supportEmail to clipboard.',
         );
+      }
+    }
+  }
+
+  Future<void> _confirmClearReadingProgress(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: cardBg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+          ),
+          title: const Text(
+            'Clear Reading Progress?',
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: const Text(
+            'This resets your saved reading percentages and removes your recent Continue Revising item.',
+            style: TextStyle(color: Colors.white70, fontSize: 14, height: 1.45),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text(
+                'Cancel',
+                style: TextStyle(color: Colors.white70),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text(
+                'Clear',
+                style: TextStyle(color: goldAccent, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed == true && context.mounted) {
+      await controller.clearReadingProgress();
+      if (context.mounted) {
+        _showSnack(context, 'Reading progress cleared.');
+      }
+    }
+  }
+
+  Future<void> _confirmClearOfflineCache(
+    BuildContext context, {
+    required int savedCount,
+    required String storageUsed,
+  }) async {
+    if (savedCount == 0) {
+      _showSnack(context, 'Offline cache is already empty.');
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: cardBg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+          ),
+          title: const Text(
+            'Clear Offline Cache?',
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: Text(
+            'Remove $savedCount saved offline ${savedCount == 1 ? 'paper' : 'papers'} and free up $storageUsed on this device?',
+            style: const TextStyle(color: Colors.white70, fontSize: 14, height: 1.45),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text(
+                'Cancel',
+                style: TextStyle(color: Colors.white70),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text(
+                'Clear Cache',
+                style: TextStyle(color: goldAccent, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed == true && context.mounted) {
+      await controller.clearOfflineCache();
+      if (context.mounted) {
+        _showSnack(context, 'Offline cache cleared.');
       }
     }
   }
@@ -191,14 +299,35 @@ class ProfileTab extends StatelessWidget {
           ),
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+      body: Column(
         children: [
-          _buildHeaderCard(savedCount: savedCount, storageUsed: storageUsed),
-          const SizedBox(height: 24),
-          const _SectionLabel(title: 'LEGAL & SUPPORT'),
-          const SizedBox(height: 10),
-          _buildLegalSupportGroup(context),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+              children: [
+                _buildHeaderCard(
+                  savedCount: savedCount,
+                  storageUsed: storageUsed,
+                ),
+                const SizedBox(height: 24),
+                const _SectionLabel(title: 'STORAGE & DATA'),
+                const SizedBox(height: 10),
+                _buildStorageDataGroup(
+                  context,
+                  savedCount: savedCount,
+                  storageUsed: storageUsed,
+                ),
+                const SizedBox(height: 24),
+                const _SectionLabel(title: 'LEGAL & SUPPORT'),
+                const SizedBox(height: 10),
+                _buildLegalSupportGroup(context),
+              ],
+            ),
+          ),
+          const BottomAnchorBanner(
+            placement: AnchorBannerPlacement.profile,
+            backgroundColor: navyBg,
+          ),
         ],
       ),
     );
@@ -270,6 +399,44 @@ class ProfileTab extends StatelessWidget {
     );
   }
 
+  Widget _buildStorageDataGroup(
+    BuildContext context, {
+    required int savedCount,
+    required String storageUsed,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: Column(
+        children: [
+          _ProfileActionTile(
+            icon: Icons.history,
+            title: 'Clear Reading Progress',
+            subtitle: 'Reset saved progress & recent paper',
+            trailingIcon: Icons.refresh,
+            onTap: () => _confirmClearReadingProgress(context),
+          ),
+          _TileDivider(),
+          _ProfileActionTile(
+            icon: Icons.sd_storage_outlined,
+            title: 'Clear Offline Cache',
+            subtitle: '$savedCount saved ${savedCount == 1 ? 'file' : 'files'} on device',
+            trailingText: storageUsed,
+            trailingColor: goldAccent,
+            onTap: () => _confirmClearOfflineCache(
+              context,
+              savedCount: savedCount,
+              storageUsed: storageUsed,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildLegalSupportGroup(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
@@ -330,6 +497,8 @@ class _ProfileActionTile extends StatelessWidget {
   final String title;
   final String? subtitle;
   final String? trailingText;
+  final Color? trailingColor;
+  final IconData trailingIcon;
   final VoidCallback onTap;
 
   const _ProfileActionTile({
@@ -337,11 +506,15 @@ class _ProfileActionTile extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.trailingText,
+    this.trailingColor,
+    this.trailingIcon = Icons.chevron_right,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final effectiveTrailingColor = trailingColor ?? Colors.white54;
+
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       leading: Icon(icon, color: Colors.white70, size: 22),
@@ -365,11 +538,21 @@ class _ProfileActionTile extends StatelessWidget {
           if (trailingText != null) ...[
             Text(
               trailingText!,
-              style: const TextStyle(color: Colors.white54, fontSize: 13),
+              style: TextStyle(
+                color: effectiveTrailingColor,
+                fontSize: 13,
+                fontWeight: trailingColor != null
+                    ? FontWeight.w600
+                    : FontWeight.normal,
+              ),
             ),
             const SizedBox(width: 6),
           ],
-          const Icon(Icons.chevron_right, color: Colors.white54),
+          Icon(
+            trailingIcon,
+            size: trailingIcon == Icons.chevron_right ? 24 : 20,
+            color: effectiveTrailingColor,
+          ),
         ],
       ),
       onTap: onTap,
@@ -389,3 +572,6 @@ class _TileDivider extends StatelessWidget {
     );
   }
 }
+
+
+

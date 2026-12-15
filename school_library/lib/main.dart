@@ -1,3 +1,4 @@
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'screens/splash_screen.dart';
@@ -12,6 +13,8 @@ Future<void> main() async {
     url: kSupabaseUrl,
     publishableKey: kSupabasePublishableKey,
   );
+
+  await MobileAds.instance.initialize();
 
   runApp(const GalvinsLibraryApp());
 }
@@ -47,4 +50,6 @@ class GalvinsLibraryApp extends StatelessWidget {
     );
   }
 }
+
+
 
