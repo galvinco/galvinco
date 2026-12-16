@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../services/ad_consent_service.dart';
 import '../state/library_controller.dart';
 import '../widgets/bottom_anchor_banner.dart';
 
@@ -44,6 +45,25 @@ class ProfileTab extends StatelessWidget {
         await Clipboard.setData(ClipboardData(text: rawUrl));
         _showSnack(context, 'Link copied to clipboard.');
       }
+    }
+  }
+
+  Future<void> _openAdConsentPreferences(BuildContext context) async {
+    if (!AdConsentService.isPrivacyOptionsRequired.value) {
+      _showSnack(
+        context,
+        'No regional ad consent choices are required for your current location.',
+      );
+      return;
+    }
+
+    final errorMessage = await AdConsentService.showPrivacyOptionsForm();
+    if (!context.mounted) return;
+
+    if (errorMessage != null && errorMessage.isNotEmpty) {
+      _showSnack(context, 'Unable to open Ad Consent Preferences.');
+    } else {
+      _showSnack(context, 'Ad consent preferences updated.');
     }
   }
 
@@ -453,6 +473,20 @@ class ProfileTab extends StatelessWidget {
             onTap: () => _openExternalUrl(context, _privacyPolicyUrl),
           ),
           _TileDivider(),
+          ValueListenableBuilder<bool>(
+            valueListenable: AdConsentService.isPrivacyOptionsRequired,
+            builder: (context, isRequired, _) {
+              return _ProfileActionTile(
+                icon: Icons.privacy_tip_outlined,
+                title: 'Ad Consent Preferences',
+                subtitle: isRequired
+                    ? 'Manage personalized ad privacy choices'
+                    : 'Review ad privacy & consent status',
+                onTap: () => _openAdConsentPreferences(context),
+              );
+            },
+          ),
+          _TileDivider(),
           _ProfileActionTile(
             icon: Icons.mail_outline,
             title: 'Report an Issue / Contact Support',
@@ -572,6 +606,7 @@ class _TileDivider extends StatelessWidget {
     );
   }
 }
+
 
 
 

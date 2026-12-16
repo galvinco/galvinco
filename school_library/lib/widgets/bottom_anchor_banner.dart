@@ -1,4 +1,3 @@
-
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -61,7 +60,10 @@ class _BottomAnchorBannerState extends State<BottomAnchorBanner> {
     _loadAd();
   }
 
-  void _loadAd() {
+  Future<void> _loadAd() async {
+    final canRequestAds = await ConsentInformation.instance.canRequestAds();
+    if (!canRequestAds || !mounted) return;
+
     final ad = BannerAd(
       adUnitId: widget._adUnitId,
       size: AdSize.banner,

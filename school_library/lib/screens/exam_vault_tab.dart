@@ -19,6 +19,7 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
   static const Color _bgNavy = Color(0xFF121622);
   static const Color _cardNavy = Color(0xFF1A2030);
   static const Color _gold = Color(0xFFD99B26);
+  static const List<int> _filterYears = [2026, 2027, 2028, 2029, 2030];
 
   late final TextEditingController _searchController;
 
@@ -336,10 +337,10 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
       height: 36,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: ctrl.years.length,
+        itemCount: _filterYears.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
-          final year = ctrl.years[index];
+          final year = _filterYears[index];
           final active = ctrl.selectedYear == year;
           return ChoiceChip(
             label: Text('$year'),
