@@ -21,7 +21,6 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.27.0'
           channel: stable
           cache: true
 
@@ -66,6 +65,7 @@ jobs:
           if [ -f "school_library/pubspec.yaml" ]; then
             cd school_library
           fi
+          flutter --version
           flutter pub get
           flutter build apk --release
 
@@ -76,3 +76,8 @@ jobs:
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             school_library/build/app/outputs/flutter-apk/app-release.apk
+
+
+
+
+  
