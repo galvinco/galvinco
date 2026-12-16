@@ -1,0 +1,78 @@
+name: Build Amazon Release
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.0'
+          channel: stable
+          cache: true
+
+      - name: Cache Pub packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.PUB_CACHE }}
+            ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('school_library/pubspec.lock', 'pubspec.lock') }}
+          restore-keys: |
+            pub-${{ runner.os }}-
+
+      - name: Decode release keystore
+        if: env.KEYSTORE_BASE64 != ''
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p android/app school_library/android/app
+          echo "$KEYSTORE_BASE64" | base64 -d > release-upload.keystore
+          cp release-upload.keystore android/app/release-upload.keystore
+          cp release-upload.keystore school_library/android/app/release-upload.keystore
+
+      - name: Configure release signing
+        if: env.KEYSTORE_BASE64 != ''
+        env:
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          cat <<EOF > key.properties
+          storePassword=$STORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=../release-upload.keystore
+          EOF
+          cp key.properties android/key.properties
+          cp key.properties school_library/android/key.properties
+
+      - name: Install dependencies and build release APK
+        run: |
+          if [ -f "school_library/pubspec.yaml" ]; then
+            cd school_library
+          fi
+          flutter pub get
+          flutter build apk --release
+
+      - name: Upload Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: crane-vault-release-apk
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            school_library/build/app/outputs/flutter-apk/app-release.apk
