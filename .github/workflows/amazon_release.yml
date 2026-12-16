@@ -20,13 +20,14 @@ jobs:
 
       - name: Install Flutter 3.50.3 (Dart 3.14.3)
         run: |
+          set -e
+          rm -rf /opt/flutter "$HOME/flutter"
           FLUTTER_VERSION="3.50.3"
           ARCHIVE_NAME="flutter_linux_${FLUTTER_VERSION}-stable.tar.xz"
           curl -fsSL "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/${ARCHIVE_NAME}" -o "${ARCHIVE_NAME}"
           tar -xf "${ARCHIVE_NAME}" -C "$HOME"
           echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/flutter/bin:$PATH"
-          flutter --version
+          "$HOME/flutter/bin/flutter" --version
 
       - name: Cache Pub packages
         uses: actions/cache@v4
@@ -66,10 +67,12 @@ jobs:
 
       - name: Install dependencies and build release APK
         run: |
+          set -e
           export PATH="$HOME/flutter/bin:$PATH"
           if [ -f "school_library/pubspec.yaml" ]; then
             cd school_library
           fi
+          flutter --version
           flutter pub get
           flutter build apk --release
 
@@ -80,6 +83,3 @@ jobs:
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             school_library/build/app/outputs/flutter-apk/app-release.apk
-
-
-
