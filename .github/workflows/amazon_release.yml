@@ -22,6 +22,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.50.0'
           cache: true
 
       - name: Cache Pub packages
@@ -30,9 +31,9 @@ jobs:
           path: |
             ${{ env.PUB_CACHE }}
             ~/.pub-cache
-          key: pub-${{ runner.os }}-${{ hashFiles('school_library/pubspec.lock', 'pubspec.lock') }}
+          key: pub-${{ runner.os }}-flutter350-${{ hashFiles('school_library/pubspec.lock', 'pubspec.lock') }}
           restore-keys: |
-            pub-${{ runner.os }}-
+            pub-${{ runner.os }}-flutter350-
 
       - name: Decode release keystore
         if: env.KEYSTORE_BASE64 != ''
@@ -76,7 +77,6 @@ jobs:
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             school_library/build/app/outputs/flutter-apk/app-release.apk
-
 
 
 
