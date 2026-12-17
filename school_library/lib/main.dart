@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -8,35 +10,44 @@ const String kSupabaseUrl = 'https://jmlqmmeadffjyusdwrsq.supabase.co';
 const String kSupabasePublishableKey =
     'sb_publishable_MAWVsgMOFPCEdcoLPWGrRg_0AXIjZZR';
 
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+void main() {
+  runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
 
-  String? startupError;
+    try {
+      await Supabase.initialize(
+        url: kSupabaseUrl,
+        publishableKey: kSupabasePublishableKey,
+      );
+    } catch (_) {}
 
-  try {
-    await Supabase.initialize(
-      url: kSupabaseUrl,
-      publishableKey: kSupabasePublishableKey,
-    );
-  } catch (e, stack) {
-    startupError = 'Supabase init failed: $e\n$stack';
-  }
-
-  if (startupError == null) {
     try {
       await AdConsentService.initializeConsentAndAds();
-    } catch (e, stack) {
-      startupError = 'Ad/Consent init failed: $e\n$stack';
-    }
-  }
+    } catch (_) {}
 
-  runApp(GalvinsLibraryApp(startupError: startupError));
+    ErrorWidget.builder = (FlutterErrorDetails details) {
+      return Scaffold(
+        backgroundColor: const Color(0xFF0A1220),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: SingleChildScrollView(
+              child: Text(
+                details.exceptionAsString(),
+                style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 13),
+              ),
+            ),
+          ),
+        ),
+      );
+    };
+
+    runApp(const GalvinsLibraryApp());
+  }, (_, __) {});
 }
 
 class GalvinsLibraryApp extends StatelessWidget {
-  final String? startupError;
-
-  const GalvinsLibraryApp({super.key, this.startupError});
+  const GalvinsLibraryApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -62,36 +73,7 @@ class GalvinsLibraryApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: startupError != null
-          ? StartupErrorScreen(errorText: startupError!)
-          : const SplashScreen(),
+      home: const SplashScreen(),
     );
   }
 }
-
-class StartupErrorScreen extends StatelessWidget {
-  final String errorText;
-
-  const StartupErrorScreen({super.key, required this.errorText});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF0A1220),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: SingleChildScrollView(
-            child: Text(
-              errorText,
-              style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 13),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-
-
