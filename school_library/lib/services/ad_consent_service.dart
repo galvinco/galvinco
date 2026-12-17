@@ -14,37 +14,49 @@ class AdConsentService {
     final completer = Completer<void>();
     final params = ConsentRequestParameters();
 
-    ConsentInformation.instance.requestConsentInfoUpdate(
-      params,
-      () async {
-        try {
-          await ConsentForm.loadAndShowConsentFormIfRequired(
-            (FormError? formError) async {
-              await _refreshPrivacyOptionsStatus();
-              await _initializeMobileAdsIfAllowed();
-              if (!completer.isCompleted) {
-                completer.complete();
-              }
-            },
-          );
-        } catch (_) {
+    void finishOnce() {
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
+    }
+
+    try {
+      ConsentInformation.instance.requestConsentInfoUpdate(
+        params,
+        () async {
+          try {
+            await ConsentForm.loadAndShowConsentFormIfRequired(
+              (FormError? formError) async {
+                await _refreshPrivacyOptionsStatus();
+                await _initializeMobileAdsIfAllowed();
+                finishOnce();
+              },
+            );
+          } catch (_) {
+            await _refreshPrivacyOptionsStatus();
+            await _initializeMobileAdsIfAllowed();
+            finishOnce();
+          }
+        },
+        (FormError error) async {
           await _refreshPrivacyOptionsStatus();
           await _initializeMobileAdsIfAllowed();
-          if (!completer.isCompleted) {
-            completer.complete();
-          }
-        }
-      },
-      (FormError error) async {
+          finishOnce();
+        },
+      );
+    } catch (_) {
+      await _refreshPrivacyOptionsStatus();
+      await _initializeMobileAdsIfAllowed();
+      finishOnce();
+    }
+
+    await completer.future.timeout(
+      const Duration(seconds: 8),
+      onTimeout: () async {
         await _refreshPrivacyOptionsStatus();
         await _initializeMobileAdsIfAllowed();
-        if (!completer.isCompleted) {
-          completer.complete();
-        }
       },
     );
-
-    await completer.future;
   }
 
   static Future<void> _refreshPrivacyOptionsStatus() async {
@@ -87,9 +99,13 @@ class AdConsentService {
       },
     );
 
-    return completer.future;
+    return completer.future.timeout(
+      const Duration(seconds: 10),
+      onTimeout: () => 'Consent form timed out.',
+    );
   }
 }
+
 
 
 

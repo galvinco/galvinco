@@ -61,36 +61,45 @@ class _BottomAnchorBannerState extends State<BottomAnchorBanner> {
   }
 
   Future<void> _loadAd() async {
-    final canRequestAds = await ConsentInformation.instance.canRequestAds();
-    if (!canRequestAds || !mounted) return;
+    try {
+      final canRequestAds = await ConsentInformation.instance.canRequestAds();
+      if (!canRequestAds || !mounted) return;
 
-    final ad = BannerAd(
-      adUnitId: widget._adUnitId,
-      size: AdSize.banner,
-      request: const AdRequest(),
-      listener: BannerAdListener(
-        onAdLoaded: (ad) {
-          if (!mounted) {
-            ad.dispose();
-            return;
-          }
-          setState(() {
-            _bannerAd = ad as BannerAd;
-            _isLoaded = true;
-          });
-        },
-        onAdFailedToLoad: (ad, error) {
-          ad.dispose();
-          if (mounted) {
+      final ad = BannerAd(
+        adUnitId: widget._adUnitId,
+        size: AdSize.banner,
+        request: const AdRequest(),
+        listener: BannerAdListener(
+          onAdLoaded: (ad) {
+            if (!mounted) {
+              ad.dispose();
+              return;
+            }
             setState(() {
-              _bannerAd = null;
-              _isLoaded = false;
+              _bannerAd = ad as BannerAd;
+              _isLoaded = true;
             });
-          }
-        },
-      ),
-    );
-    ad.load();
+          },
+          onAdFailedToLoad: (ad, error) {
+            ad.dispose();
+            if (mounted) {
+              setState(() {
+                _bannerAd = null;
+                _isLoaded = false;
+              });
+            }
+          },
+        ),
+      );
+      await ad.load();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _bannerAd = null;
+          _isLoaded = false;
+        });
+      }
+    }
   }
 
   @override
@@ -119,6 +128,7 @@ class _BottomAnchorBannerState extends State<BottomAnchorBanner> {
     );
   }
 }
+
 
 
 

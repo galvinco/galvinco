@@ -4,7 +4,8 @@ import 'screens/splash_screen.dart';
 import 'services/ad_consent_service.dart';
 
 const String kSupabaseUrl = 'https://jmlqmmeadffjyusdwrsq.supabase.co';
-const String kSupabasePublishableKey = 'sb_publishable_MAWVsgMOFPCEdcoLPWGrRg_0AXIjZZR';
+const String kSupabasePublishableKey =
+    'sb_publishable_MAWVsgMOFPCEdcoLPWGrRg_0AXIjZZR';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
