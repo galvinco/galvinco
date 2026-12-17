@@ -1,5 +1,9 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'screens/splash_screen.dart';
 import 'services/ad_consent_service.dart';
 
@@ -10,18 +14,36 @@ const String kSupabasePublishableKey =
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Supabase.initialize(
-    url: kSupabaseUrl,
-    publishableKey: kSupabasePublishableKey,
-  );
+  String? startupError;
 
-  await AdConsentService.initializeConsentAndAds();
+  try {
+    await Supabase.initialize(
+      url: kSupabaseUrl,
+      publishableKey: kSupabasePublishableKey,
+    );
+  } catch (e, stack) {
+    startupError = 'Supabase init failed: $e\n$stack';
+  }
 
-  runApp(const GalvinsLibraryApp());
+  if (startupError == null) {
+    try {
+      await AdConsentService.initializeConsentAndAds();
+    } catch (e, stack) {
+      startupError = 'Ad/Consent init failed: $e\n$stack';
+    }
+  }
+
+  FlutterError.onError = (FlutterErrorDetails details) {
+    FlutterError.presentError(details);
+  };
+
+  runApp(GalvinsLibraryApp(startupError: startupError));
 }
 
 class GalvinsLibraryApp extends StatelessWidget {
-  const GalvinsLibraryApp({super.key});
+  final String? startupError;
+
+  const GalvinsLibraryApp({super.key, this.startupError});
 
   @override
   Widget build(BuildContext context) {
@@ -47,11 +69,36 @@ class GalvinsLibraryApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const SplashScreen(),
+      home: startupError != null
+          ? StartupErrorScreen(errorText: startupError!)
+          : const SplashScreen(),
     );
   }
 }
 
+class StartupErrorScreen extends StatelessWidget {
+  final String errorText;
+
+  const StartupErrorScreen({super.key, required this.errorText});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0A1220),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: SingleChildScrollView(
+            child: SelectableText(
+              errorText,
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 
 
