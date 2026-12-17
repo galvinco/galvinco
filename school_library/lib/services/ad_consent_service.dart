@@ -50,13 +50,18 @@ class AdConsentService {
       finishOnce();
     }
 
-    await completer.future.timeout(
-      const Duration(seconds: 8),
-      onTimeout: () async {
-        await _refreshPrivacyOptionsStatus();
-        await _initializeMobileAdsIfAllowed();
-      },
-    );
+    try {
+      await completer.future.timeout(
+        const Duration(seconds: 8),
+        onTimeout: () async {
+          await _refreshPrivacyOptionsStatus();
+          await _initializeMobileAdsIfAllowed();
+          finishOnce();
+        },
+      );
+    } catch (_) {
+      finishOnce();
+    }
   }
 
   static Future<void> _refreshPrivacyOptionsStatus() async {
@@ -72,32 +77,37 @@ class AdConsentService {
 
   static Future<void> _initializeMobileAdsIfAllowed() async {
     if (_adsInitialized) return;
+    _adsInitialized = true;
     try {
       final canRequestAds = await ConsentInformation.instance.canRequestAds();
       if (canRequestAds) {
-        _adsInitialized = true;
         await MobileAds.instance.initialize();
       }
     } catch (_) {
-      if (!_adsInitialized) {
-        _adsInitialized = true;
+      try {
         await MobileAds.instance.initialize();
-      }
+      } catch (_) {}
     }
   }
 
   static Future<String?> showPrivacyOptionsForm() async {
     final completer = Completer<String?>();
 
-    ConsentForm.showPrivacyOptionsForm(
-      (FormError? formError) async {
-        await _refreshPrivacyOptionsStatus();
-        await _initializeMobileAdsIfAllowed();
-        if (!completer.isCompleted) {
-          completer.complete(formError?.message);
-        }
-      },
-    );
+    try {
+      ConsentForm.showPrivacyOptionsForm(
+        (FormError? formError) async {
+          await _refreshPrivacyOptionsStatus();
+          await _initializeMobileAdsIfAllowed();
+          if (!completer.isCompleted) {
+            completer.complete(formError?.message);
+          }
+        },
+      );
+    } catch (e) {
+      if (!completer.isCompleted) {
+        completer.complete(e.toString());
+      }
+    }
 
     return completer.future.timeout(
       const Duration(seconds: 10),
@@ -105,7 +115,3 @@ class AdConsentService {
     );
   }
 }
-
-
-
-
