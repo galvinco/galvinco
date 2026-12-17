@@ -1,6 +1,3 @@
-import 'dart:async';
-
-import 'package:flutter/material.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -32,10 +29,6 @@ Future<void> main() async {
       startupError = 'Ad/Consent init failed: $e\n$stack';
     }
   }
-
-  FlutterError.onError = (FlutterErrorDetails details) {
-    FlutterError.presentError(details);
-  };
 
   runApp(GalvinsLibraryApp(startupError: startupError));
 }
@@ -89,9 +82,9 @@ class StartupErrorScreen extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: SingleChildScrollView(
-            child: SelectableText(
+            child: Text(
               errorText,
-              style: const TextStyle(color: Colors.white, fontSize: 13),
+              style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 13),
             ),
           ),
         ),
