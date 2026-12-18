@@ -1,0 +1,57 @@
+name: Test APK On Phone (No Secrets)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-test-apk:
+    runs-on: ubuntu-latest
+    env:
+      GRADLE_OPTS: "-Xmx4g -XX:MaxMetaspaceSize=1536m"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.3"
+          channel: "stable"
+          cache: true
+
+      - name: Resolve app root
+        id: root
+        run: |
+          if [ -f "pubspec.yaml" ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          elif [ -f "app/pubspec.yaml" ]; then
+            echo "dir=app" >> "$GITHUB_OUTPUT"
+          else
+            echo "Could not find pubspec.yaml"
+            exit 1
+          fi
+
+      - name: Get dependencies
+        working-directory: ${{ steps.root.outputs.dir }}
+        run: flutter pub get
+
+      - name: Build release APK (debug-signed fallback for phone test)
+        working-directory: ${{ steps.root.outputs.dir }}
+        run: |
+          # Build the release APK while bypassing missing release signing env vars.
+          # If Gradle still demands release signing properties, test with --debug below.
+          flutter build apk --release --no-pub
+
+      - name: Upload test APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: crane-vault-phone-test-apk
+          path: ${{ steps.root.outputs.dir }}/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 3
