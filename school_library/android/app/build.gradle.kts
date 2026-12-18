@@ -12,6 +12,19 @@ if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
 }
 
+fun Properties.requiredProperty(key: String): String? =
+    getProperty(key)?.trim()?.takeIf { it.isNotEmpty() }
+
+val releaseStoreFilePath = keystoreProperties.requiredProperty("storeFile")
+val releaseStorePassword = keystoreProperties.requiredProperty("storePassword")
+val releaseKeyAlias = keystoreProperties.requiredProperty("keyAlias")
+val releaseKeyPassword = keystoreProperties.requiredProperty("keyPassword")
+val hasCompleteReleaseSigning =
+    releaseStoreFilePath != null &&
+        releaseStorePassword != null &&
+        releaseKeyAlias != null &&
+        releaseKeyPassword != null
+
 android {
     namespace = "com.example.school_library"
     compileSdk = flutter.compileSdkVersion
@@ -36,26 +49,40 @@ android {
     }
 
     signingConfigs {
-        if (keystorePropertiesFile.exists()) {
+        if (hasCompleteReleaseSigning) {
             create("release") {
-                val storeFilePath = keystoreProperties.getProperty("storeFile")
-                if (storeFilePath != null) {
-                    storeFile = file(storeFilePath)
-                }
-                storePassword = keystoreProperties.getProperty("storePassword")
-                keyAlias = keystoreProperties.getProperty("keyAlias")
-                keyPassword = keystoreProperties.getProperty("keyPassword")
+                val candidate = file(releaseStoreFilePath!!)
+                storeFile = if (candidate.exists()) candidate else rootProject.file(releaseStoreFilePath)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
 
     buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("debug")
+        }
+
         release {
-            signingConfig = if (keystorePropertiesFile.exists() && signingConfigs.findByName("release") != null) {
-                signingConfigs.getByName("release")
+            val releaseConfig = signingConfigs.findByName("release")
+            if (releaseConfig != null) {
+                signingConfig = releaseConfig
             } else {
-                signingConfigs.getByName("debug")
+                throw GradleException(
+                    "Release signing is not configured. Provide a valid key.properties with " +
+                        "storeFile, storePassword, keyAlias, and keyPassword."
+                )
             }
+
+            // Keep shrinking off until ProGuard/R8 keep rules for Supabase, UMP, and AdMob are verified.
+            isMinifyEnabled = false
+            isShrinkResources = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 }
