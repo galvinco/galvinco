@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'main_navigation_screen.dart';
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
+import 'main_navigation_screen.dart';
 
 class SplashScreen extends StatefulWidget {
-  /// Optional screen to navigate to once the 6-second splash finishes.
+  /// Optional screen to navigate to once the splash finishes.
   final Widget? nextScreen;
 
   /// Optional callback fired right before navigating away.
@@ -18,7 +18,7 @@ class SplashScreen extends StatefulWidget {
     super.key,
     this.nextScreen,
     this.onFinished,
-    this.duration = const Duration(seconds: 15),
+    this.duration = const Duration(seconds: 3),
   });
 
   @override
@@ -35,25 +35,23 @@ class _SplashScreenState extends State<SplashScreen>
 
   late final AnimationController _dotsController;
   Timer? _timer;
+  bool _navigated = false;
 
   @override
   void initState() {
     super.initState();
 
-
-
-    // Animates the circular dotted loader continuously while waiting.
     _dotsController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     )..repeat();
 
-    // Keeps the splash screen visible for 6 seconds when the app first opens.
     _timer = Timer(widget.duration, _completeSplash);
   }
 
   void _completeSplash() {
-    if (!mounted) return;
+    if (!mounted || _navigated) return;
+    _navigated = true;
 
     widget.onFinished?.call();
 
@@ -86,8 +84,6 @@ class _SplashScreenState extends State<SplashScreen>
           child: Column(
             children: [
               const Spacer(flex: 3),
-
-              // Logo, App Name, and Slogan
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: Column(
@@ -120,7 +116,7 @@ class _SplashScreenState extends State<SplashScreen>
                     ),
                     const SizedBox(height: 18),
                     const Text(
-                      "Crane Vault",
+                      'Crane Vault',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: _titleColor,
@@ -143,10 +139,7 @@ class _SplashScreenState extends State<SplashScreen>
                   ],
                 ),
               ),
-
               const Spacer(flex: 2),
-
-              // Rotating Circular Dotted Loading Indicator
               AnimatedBuilder(
                 animation: _dotsController,
                 builder: (context, child) {
@@ -163,7 +156,6 @@ class _SplashScreenState extends State<SplashScreen>
                   ),
                 ),
               ),
-
               const SizedBox(height: 48),
             ],
           ),
@@ -185,7 +177,7 @@ class _CircularDottedLoaderPainter extends CustomPainter {
     final Offset center = Offset(radius, radius);
     final double orbitRadius = radius - 3;
 
-    for (int i = 0; i < totalDotCount(dotCount); i++) {
+    for (int i = 0; i < dotCount; i++) {
       final double angle = (-math.pi / 2) + (2 * math.pi * i / dotCount);
       final double progress = (i + 1) / dotCount;
       final double dotRadius = 1.4 + (progress * 1.2);
@@ -201,27 +193,8 @@ class _CircularDottedLoaderPainter extends CustomPainter {
     }
   }
 
-  int totalDotCount(int count) => count;
-
   @override
   bool shouldRepaint(covariant _CircularDottedLoaderPainter oldDelegate) {
     return oldDelegate.color != color;
   }
 }
-
-/*class _PostSplashPlaceholder extends StatelessWidget {
-  const _PostSplashPlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: Color(0xFF121622),
-      body: Center(
-        child: Text(
-          'Splash finished after 15s',
-          style: TextStyle(color: Colors.white70, fontSize: 16),
-        ),
-      ),
-    );
-  }
-}*/
