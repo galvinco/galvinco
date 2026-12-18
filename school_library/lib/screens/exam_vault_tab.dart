@@ -22,6 +22,7 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
   static const List<int> _filterYears = [2026, 2027, 2028, 2029, 2030];
 
   late final TextEditingController _searchController;
+  bool _initialLoadScheduled = false;
 
   @override
   void initState() {
@@ -30,8 +31,14 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
       text: widget.controller.searchQuery,
     );
     widget.controller.addListener(_onControllerUpdate);
+    _scheduleInitialLoadOnce();
+  }
+
+  void _scheduleInitialLoadOnce() {
+    if (_initialLoadScheduled) return;
+    _initialLoadScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      widget.controller.refreshConnectivityStatus();
+      if (!mounted) return;
       widget.controller.onExamVaultOpened();
       _checkOfflineNotification();
     });
@@ -43,13 +50,12 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_onControllerUpdate);
       widget.controller.addListener(_onControllerUpdate);
+      _initialLoadScheduled = false;
+      _scheduleInitialLoadOnce();
     }
     if (_searchController.text != widget.controller.searchQuery) {
       _searchController.text = widget.controller.searchQuery;
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _checkOfflineNotification();
-    });
   }
 
   void _onControllerUpdate() {
@@ -58,27 +64,24 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
       _searchController.text = widget.controller.searchQuery;
     }
     setState(() {});
-    _checkOfflineNotification();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _checkOfflineNotification();
+    });
   }
 
   void _checkOfflineNotification() {
     if (!mounted) return;
     if (widget.controller.shouldShowOfflineNotice) {
       widget.controller.markOfflineNoticeShown();
-      final messenger = ScaffoldMessenger.maybeOf(context);
-      messenger?.hideCurrentSnackBar();
-      messenger?.showSnackBar(
-        const SnackBar(
-          content: Text(
-            'No internet connection — showing no files from the database.',
-          ),
-          behavior: SnackBarBehavior.floating,
-        ),
+      _showNotice(
+        'No internet connection — showing no files from the database.',
       );
     }
   }
 
   void _showNotice(String message) {
+    if (!mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.hideCurrentSnackBar();
     messenger?.showSnackBar(
@@ -623,7 +626,3 @@ class _ExamVaultTabState extends State<ExamVaultTab> {
     );
   }
 }
-
-
-
-
