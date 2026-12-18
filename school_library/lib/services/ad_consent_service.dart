@@ -9,12 +9,45 @@ class AdConsentService {
       ValueNotifier<bool>(false);
 
   static bool _adsInitialized = false;
+  static Future<void>? _inflightInit;
+
+  static bool get _isSupportedPlatform =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   static Future<void> initializeConsentAndAds() async {
+    if (!_isSupportedPlatform) {
+      isPrivacyOptionsRequired.value = false;
+      return;
+    }
+
+    final existing = _inflightInit;
+    if (existing != null) {
+      return existing;
+    }
+
+    final future = _runConsentAndAdsInit();
+    _inflightInit = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_inflightInit, future)) {
+        _inflightInit = null;
+      }
+    }
+  }
+
+  static Future<void> _runConsentAndAdsInit() async {
     final completer = Completer<void>();
     final params = ConsentRequestParameters();
+    var finalized = false;
 
-    void finishOnce() {
+    Future<void> finalizeOnce() async {
+      if (finalized) return;
+      finalized = true;
+      await _refreshPrivacyOptionsStatus();
+      await _initializeMobileAdsIfAllowed();
       if (!completer.isCompleted) {
         completer.complete();
       }
@@ -23,51 +56,54 @@ class AdConsentService {
     try {
       ConsentInformation.instance.requestConsentInfoUpdate(
         params,
-        () async {
-          try {
-            await ConsentForm.loadAndShowConsentFormIfRequired(
-              (FormError? formError) async {
-                await _refreshPrivacyOptionsStatus();
-                await _initializeMobileAdsIfAllowed();
-                finishOnce();
-              },
-            );
-          } catch (_) {
-            await _refreshPrivacyOptionsStatus();
-            await _initializeMobileAdsIfAllowed();
-            finishOnce();
-          }
+        () {
+          unawaited(() async {
+            try {
+              final formCompleter = Completer<void>();
+              ConsentForm.loadAndShowConsentFormIfRequired(
+                (FormError? _) {
+                  if (!formCompleter.isCompleted) {
+                    formCompleter.complete();
+                  }
+                },
+              );
+              await formCompleter.future.timeout(
+                const Duration(seconds: 8),
+                onTimeout: () {},
+              );
+            } catch (_) {
+              // Ignore form errors and finalize safely.
+            } finally {
+              await finalizeOnce();
+            }
+          }());
         },
-        (FormError error) async {
-          await _refreshPrivacyOptionsStatus();
-          await _initializeMobileAdsIfAllowed();
-          finishOnce();
+        (FormError _) {
+          unawaited(finalizeOnce());
         },
       );
     } catch (_) {
-      await _refreshPrivacyOptionsStatus();
-      await _initializeMobileAdsIfAllowed();
-      finishOnce();
+      await finalizeOnce();
     }
 
     try {
       await completer.future.timeout(
         const Duration(seconds: 8),
         onTimeout: () async {
-          await _refreshPrivacyOptionsStatus();
-          await _initializeMobileAdsIfAllowed();
-          finishOnce();
+          await finalizeOnce();
         },
       );
     } catch (_) {
-      finishOnce();
+      await finalizeOnce();
     }
   }
 
   static Future<void> _refreshPrivacyOptionsStatus() async {
+    if (!_isSupportedPlatform) return;
     try {
-      final status =
-          await ConsentInformation.instance.getPrivacyOptionsRequirementStatus();
+      final status = await ConsentInformation.instance
+          .getPrivacyOptionsRequirementStatus()
+          .timeout(const Duration(seconds: 4));
       isPrivacyOptionsRequired.value =
           status == PrivacyOptionsRequirementStatus.required;
     } catch (_) {
@@ -76,42 +112,53 @@ class AdConsentService {
   }
 
   static Future<void> _initializeMobileAdsIfAllowed() async {
-    if (_adsInitialized) return;
-    _adsInitialized = true;
+    if (!_isSupportedPlatform || _adsInitialized) return;
     try {
-      final canRequestAds = await ConsentInformation.instance.canRequestAds();
-      if (canRequestAds) {
-        await MobileAds.instance.initialize();
-      }
+      final canRequestAds = await ConsentInformation.instance
+          .canRequestAds()
+          .timeout(const Duration(seconds: 4));
+      if (!canRequestAds) return;
+
+      await MobileAds.instance.initialize().timeout(const Duration(seconds: 8));
+      _adsInitialized = true;
     } catch (_) {
-      try {
-        await MobileAds.instance.initialize();
-      } catch (_) {}
+      // Leave _adsInitialized false so a later retry can recover if needed.
     }
   }
 
   static Future<String?> showPrivacyOptionsForm() async {
+    if (!_isSupportedPlatform) {
+      return 'Privacy options are not supported on this platform.';
+    }
+
     final completer = Completer<String?>();
+
+    void completeOnce(String? value) {
+      if (!completer.isCompleted) {
+        completer.complete(value);
+      }
+    }
 
     try {
       ConsentForm.showPrivacyOptionsForm(
-        (FormError? formError) async {
-          await _refreshPrivacyOptionsStatus();
-          await _initializeMobileAdsIfAllowed();
-          if (!completer.isCompleted) {
-            completer.complete(formError?.message);
-          }
+        (FormError? formError) {
+          unawaited(() async {
+            await _refreshPrivacyOptionsStatus();
+            await _initializeMobileAdsIfAllowed();
+            completeOnce(formError?.message);
+          }());
         },
       );
     } catch (e) {
-      if (!completer.isCompleted) {
-        completer.complete(e.toString());
-      }
+      completeOnce(e.toString());
     }
 
     return completer.future.timeout(
       const Duration(seconds: 10),
-      onTimeout: () => 'Consent form timed out.',
+      onTimeout: () {
+        completeOnce('Consent form timed out.');
+        return 'Consent form timed out.';
+      },
     );
   }
 }
