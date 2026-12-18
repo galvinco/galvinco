@@ -1,13 +1,7 @@
 plugins {
+    // Keep versions aligned with settings.gradle.kts (AGP 9.1.1 / Kotlin 2.2.10)
     id("com.android.application") version "9.1.1" apply false
     id("org.jetbrains.kotlin.android") version "2.2.10" apply false
-}
-
-allprojects {
-    repositories {
-        google()
-        mavenCentral()
-    }
 }
 
 val newBuildDir: Directory =
