@@ -1,14 +1,14 @@
-name: Test APK On Phone (No Secrets)
+name: Test Phone APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - G1
 
 jobs:
   build-test-apk:
     runs-on: ubuntu-latest
-    env:
-      GRADLE_OPTS: "-Xmx4g -XX:MaxMetaspaceSize=1536m"
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -17,46 +17,54 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Install Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.50.3"
-          channel: "stable"
-          cache: true
+          channel: stable
 
       - name: Resolve app root
-        id: root
+        id: app_root
         run: |
-          if [ -f "pubspec.yaml" ]; then
-            echo "dir=." >> "$GITHUB_OUTPUT"
-          elif [ -f "app/pubspec.yaml" ]; then
-            echo "dir=app" >> "$GITHUB_OUTPUT"
+          if [ -d "school_library/android" ]; then
+            echo "path=school_library" >> "$GITHUB_OUTPUT"
+          elif [ -d "android" ]; then
+            echo "path=." >> "$GITHUB_OUTPUT"
           else
-            FOUND="$(find . -maxdepth 3 -name "pubspec.yaml" -not -path "*/.*" | head -n 1)"
-            if [ -n "$FOUND" ]; then
-              DIR="$(dirname "$FOUND")"
-              echo "Resolved app root: $DIR"
-              echo "dir=$DIR" >> "$GITHUB_OUTPUT"
-            else
-              echo "Could not find pubspec.yaml"
-              ls -la
-              exit 1
-            fi
+            echo "Could not find Android project root" >&2
+            exit 1
           fi
 
       - name: Get dependencies
-        working-directory: ${{ steps.root.outputs.dir }}
+        working-directory: ${{ steps.app_root.outputs.path }}
         run: flutter pub get
 
+      - name: Provide temporary debug signing config for test APK
+        working-directory: ${{ steps.app_root.outputs.path }}
+        run: |
+          mkdir -p "$HOME/.android"
+          KEYSTORE_PATH="$HOME/.android/debug.keystore"
+          if [ ! -f "$KEYSTORE_PATH" ]; then
+            keytool -genkeypair -v -keystore "$KEYSTORE_PATH" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          cat <<EOF > android/key.properties
+          storeFile=$KEYSTORE_PATH
+          storePassword=android
+          keyAlias=androiddebugkey
+          keyPassword=android
+          EOF
+
       - name: Build debug APK for phone launch test
-        working-directory: ${{ steps.root.outputs.dir }}
+        working-directory: ${{ steps.app_root.outputs.path }}
         run: flutter build apk --debug --no-pub --android-skip-build-dependency-validation
 
       - name: Upload test APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: crane-vault-phone-test-apk
-          path: ${{ steps.root.outputs.dir }}/build/app/outputs/flutter-apk/app-debug.apk
-          retention-days: 3
+          name: crane-vault-debug-apk
+          path: ${{ steps.app_root.outputs.path }}/build/app/outputs/flutter-apk/app-debug.apk
