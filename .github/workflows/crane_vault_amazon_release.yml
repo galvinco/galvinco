@@ -1,0 +1,86 @@
+name: Crane Vault Amazon Release
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-amazon-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.3"
+          channel: stable
+
+      - name: Resolve app root
+        id: app_root
+        run: |
+          if [ -d "school_library/android" ]; then
+            echo "path=school_library" >> "$GITHUB_OUTPUT"
+          elif [ -d "android" ]; then
+            echo "path=." >> "$GITHUB_OUTPUT"
+          else
+            echo "Could not find Android project root" >&2
+            exit 1
+          fi
+
+      - name: Verify release signing secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for var in KEYSTORE_B64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!var}" ]; then
+              echo "Missing required GitHub secret for $var" >&2
+              exit 1
+            fi
+          done
+
+      - name: Decode keystore and write key.properties
+        working-directory: ${{ steps.app_root.outputs.path }}
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p android/app
+          echo "$KEYSTORE_B64" | base64 --decode > android/app/upload-keystore.jks
+          cat <<EOF > android/key.properties
+          storeFile=upload-keystore.jks
+          storePassword=$STORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+
+      - name: Get dependencies
+        working-directory: ${{ steps.app_root.outputs.path }}
+        run: flutter pub get
+
+      - name: Build signed Amazon release APK
+        working-directory: ${{ steps.app_root.outputs.path }}
+        run: flutter build apk --release --no-pub --android-skip-build-dependency-validation
+
+      - name: Clean up signing secrets on runner
+        if: always()
+        working-directory: ${{ steps.app_root.outputs.path }}
+        run: |
+          rm -f android/key.properties android/app/upload-keystore.jks
+
+      - name: Upload Amazon release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: crane-vault-amazon-release-apk
+          path: ${{ steps.app_root.outputs.path }}/build/app/outputs/flutter-apk/app-release.apk
