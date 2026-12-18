@@ -12,6 +12,7 @@ const String kSupabasePublishableKey =
 
 final ValueNotifier<String?> _caughtError = ValueNotifier<String?>(null);
 final ValueNotifier<bool> _supabaseReady = ValueNotifier<bool>(false);
+bool _supabaseInitialized = false;
 
 void main() {
   runZonedGuarded(
@@ -44,22 +45,28 @@ void main() {
 }
 
 Future<void> _initServices() async {
-  try {
-    await Supabase.initialize(
-      url: kSupabaseUrl,
-      publishableKey: kSupabasePublishableKey,
-    );
+  if (!_supabaseInitialized) {
+    try {
+      await Supabase.initialize(
+        url: kSupabaseUrl,
+        publishableKey: kSupabasePublishableKey,
+      ).timeout(const Duration(seconds: 10));
+      _supabaseInitialized = true;
+      _supabaseReady.value = true;
+    } catch (e, stack) {
+      // Allow UI to proceed offline/degraded instead of trapping on splash.
+      _supabaseReady.value = true;
+      _caughtError.value = 'Supabase init warning: $e\n$stack';
+    }
+  } else {
     _supabaseReady.value = true;
-  } catch (e, stack) {
-    _supabaseReady.value = false;
-    _caughtError.value = 'Supabase init error: $e\n$stack';
-    return;
   }
 
   try {
-    await AdConsentService.initializeConsentAndAds();
+    await AdConsentService.initializeConsentAndAds()
+        .timeout(const Duration(seconds: 8));
   } catch (e, stack) {
-    // Non-fatal for core app launch: surface diagnostic without aborting Supabase-backed UI.
+    // Non-fatal for core app launch.
     _caughtError.value = 'AdConsent init warning: $e\n$stack';
   }
 }
@@ -91,32 +98,18 @@ class GalvinsLibraryApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: ValueListenableBuilder<String?>(
-        valueListenable: _caughtError,
-        builder: (context, errorText, _) {
-          return ValueListenableBuilder<bool>(
-            valueListenable: _supabaseReady,
-            builder: (context, ready, _) {
-              if (!ready && errorText != null) {
-                return _CrashDisplayScreen(
-                  errorText: errorText,
-                  onRetry: () {
-                    _caughtError.value = null;
-                    unawaited(_initServices());
-                  },
-                );
-              }
-              if (!ready) {
-                return const Scaffold(
-                  backgroundColor: navyBg,
-                  body: Center(
-                    child: CircularProgressIndicator(color: goldAccent),
-                  ),
-                );
-              }
-              return const SplashScreen();
-            },
-          );
+      home: ValueListenableBuilder<bool>(
+        valueListenable: _supabaseReady,
+        builder: (context, ready, _) {
+          if (!ready) {
+            return const Scaffold(
+              backgroundColor: navyBg,
+              body: Center(
+                child: CircularProgressIndicator(color: goldAccent),
+              ),
+            );
+          }
+          return const SplashScreen();
         },
       ),
     );
