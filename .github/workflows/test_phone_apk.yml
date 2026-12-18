@@ -34,8 +34,16 @@ jobs:
           elif [ -f "app/pubspec.yaml" ]; then
             echo "dir=app" >> "$GITHUB_OUTPUT"
           else
-            echo "Could not find pubspec.yaml"
-            exit 1
+            FOUND="$(find . -maxdepth 3 -name "pubspec.yaml" -not -path "*/.*" | head -n 1)"
+            if [ -n "$FOUND" ]; then
+              DIR="$(dirname "$FOUND")"
+              echo "Resolved app root: $DIR"
+              echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+            else
+              echo "Could not find pubspec.yaml"
+              ls -la
+              exit 1
+            fi
           fi
 
       - name: Get dependencies
@@ -45,8 +53,6 @@ jobs:
       - name: Build release APK (debug-signed fallback for phone test)
         working-directory: ${{ steps.root.outputs.dir }}
         run: |
-          # Build the release APK while bypassing missing release signing env vars.
-          # If Gradle still demands release signing properties, test with --debug below.
           flutter build apk --release --no-pub
 
       - name: Upload test APK artifact
