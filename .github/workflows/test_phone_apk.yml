@@ -52,7 +52,7 @@ jobs:
 
       - name: Build debug APK for phone launch test
         working-directory: ${{ steps.root.outputs.dir }}
-        run: flutter build apk --debug --no-pub
+        run: flutter build apk --debug --no-pub --android-skip-build-dependency-validation
 
       - name: Upload test APK artifact
         uses: actions/upload-artifact@v4
