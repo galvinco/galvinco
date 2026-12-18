@@ -104,9 +104,17 @@ class LibraryController extends ChangeNotifier {
   static const String _lastOpenedPdfKey = 'crane_vault_last_opened_pdf_v1';
   static const String _progressMapKey = 'crane_vault_progress_map_v1';
 
-  final SupabaseClient _supabase = Supabase.instance.client;
+  SupabaseClient? _supabaseOverride;
+  SupabaseClient get _supabase {
+    final override = _supabaseOverride;
+    if (override != null) return override;
+    return Supabase.instance.client;
+  }
+
   final Connectivity _connectivity = Connectivity();
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
+  bool _isDisposed = false;
+  int _vaultRequestToken = 0;
 
   int _currentTabIndex = 0;
   final List<int> _tabHistory = [0];
@@ -138,23 +146,43 @@ class LibraryController extends ChangeNotifier {
   List<ExamPaper> _allPapers = [];
   bool _isLoadingVault = false;
 
-  LibraryController() {
-    _initController();
+  LibraryController({SupabaseClient? supabaseClient}) {
+    _supabaseOverride = supabaseClient;
+    unawaited(_initControllerSafe());
   }
 
-  Future<void> _initController() async {
-    await _loadPersistedOfflineItems();
-    await _loadPersistedReadingState();
-    await refreshConnectivityStatus();
-    _connectivitySub =
-        _connectivity.onConnectivityChanged.listen((results) async {
-      await _applyConnectivityResults(results);
-    });
+  void _safeNotify() {
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  Future<void> _initControllerSafe() async {
+    try {
+      await _loadPersistedOfflineItems();
+      await _loadPersistedReadingState();
+      if (_isDisposed) return;
+      await refreshConnectivityStatus();
+      if (_isDisposed) return;
+      _connectivitySub = _connectivity.onConnectivityChanged.listen(
+        (results) {
+          if (_isDisposed) return;
+          unawaited(_applyConnectivityResults(results));
+        },
+        onError: (Object error, StackTrace stack) {
+          debugPrint('Connectivity stream ERROR: $error');
+        },
+      );
+    } catch (e, stack) {
+      debugPrint('_initControllerSafe ERROR: $e\n$stack');
+    }
   }
 
   Future<void> refreshConnectivityStatus() async {
+    if (_isDisposed) return;
     try {
       final results = await _connectivity.checkConnectivity();
+      if (_isDisposed) return;
       await _applyConnectivityResults(results);
     } catch (_) {
       // Keep current state if check fails
@@ -162,7 +190,9 @@ class LibraryController extends ChangeNotifier {
   }
 
   Future<void> _applyConnectivityResults(
-      List<ConnectivityResult> results) async {
+    List<ConnectivityResult> results,
+  ) async {
+    if (_isDisposed) return;
     final hasInterface = results.any((r) => r != ConnectivityResult.none);
     bool reachable = false;
     if (hasInterface) {
@@ -180,16 +210,19 @@ class LibraryController extends ChangeNotifier {
       }
     }
 
+    if (_isDisposed) return;
     final previous = _isOnline;
     _isOnline = reachable;
     if (previous != _isOnline) {
       _hasShownOfflineNoticeThisVisit = false;
       if (_isOnline && _currentTabIndex == 1) {
-        loadVaultPapers(
-          subject: _selectedSubject == 'All' ? null : _selectedSubject,
+        unawaited(
+          loadVaultPapers(
+            subject: _selectedSubject == 'All' ? null : _selectedSubject,
+          ),
         );
       }
-      notifyListeners();
+      _safeNotify();
     }
   }
 
@@ -197,7 +230,7 @@ class LibraryController extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_offlineStorageKey);
-      if (raw == null || raw.isEmpty) return;
+      if (raw == null || raw.isEmpty || _isDisposed) return;
 
       final decoded = jsonDecode(raw) as List<dynamic>;
       final restored = <OfflinePdfItem>[];
@@ -220,10 +253,11 @@ class LibraryController extends ChangeNotifier {
         }
       }
 
+      if (_isDisposed) return;
       _offlineItems
         ..clear()
         ..addAll(restored);
-      notifyListeners();
+      _safeNotify();
     } catch (e) {
       debugPrint('_loadPersistedOfflineItems ERROR: $e');
     }
@@ -244,6 +278,7 @@ class LibraryController extends ChangeNotifier {
   Future<void> _loadPersistedReadingState() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (_isDisposed) return;
 
       final rawMap = prefs.getString(_progressMapKey);
       if (rawMap != null && rawMap.isNotEmpty) {
@@ -296,7 +331,7 @@ class LibraryController extends ChangeNotifier {
         }
       }
 
-      notifyListeners();
+      _safeNotify();
     } catch (e) {
       debugPrint('_loadPersistedReadingState ERROR: $e');
     }
@@ -327,6 +362,7 @@ class LibraryController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
     _connectivitySub?.cancel();
     super.dispose();
   }
@@ -418,6 +454,8 @@ class LibraryController extends ChangeNotifier {
       }
     }
 
+    if (_isDisposed) return false;
+
     final existingIndex = _offlineItems.indexWhere((item) => item.id == id);
     final newItem = OfflinePdfItem(
       id: id,
@@ -441,7 +479,7 @@ class LibraryController extends ChangeNotifier {
     }
 
     await _persistOfflineItems();
-    notifyListeners();
+    _safeNotify();
     return true;
   }
 
@@ -459,7 +497,7 @@ class LibraryController extends ChangeNotifier {
       }
       _offlineItems.removeAt(index);
       await _persistOfflineItems();
-      notifyListeners();
+      _safeNotify();
     }
   }
 
@@ -473,12 +511,13 @@ class LibraryController extends ChangeNotifier {
     } catch (e) {
       debugPrint('clearReadingProgress ERROR: $e');
     }
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<void> clearOfflineCache() async {
+    final snapshot = List<OfflinePdfItem>.of(_offlineItems);
     if (!kIsWeb) {
-      for (final item in _offlineItems) {
+      for (final item in snapshot) {
         if (item.localPath != null && item.localPath!.isNotEmpty) {
           try {
             final file = File(item.localPath!);
@@ -491,7 +530,7 @@ class LibraryController extends ChangeNotifier {
     }
     _offlineItems.clear();
     await _persistOfflineItems();
-    notifyListeners();
+    _safeNotify();
   }
 
   String get searchQuery => _searchQuery;
@@ -531,7 +570,7 @@ class LibraryController extends ChangeNotifier {
     } else {
       _hasShownOfflineNoticeThisVisit = false;
     }
-    notifyListeners();
+    _safeNotify();
   }
 
   bool handleBackButton() {
@@ -541,19 +580,21 @@ class LibraryController extends ChangeNotifier {
       if (_currentTabIndex != 1) {
         _hasShownOfflineNoticeThisVisit = false;
       }
-      notifyListeners();
+      _safeNotify();
       return true;
     }
     return false;
   }
 
   void onExamVaultOpened() {
-    refreshConnectivityStatus();
+    unawaited(refreshConnectivityStatus());
     if (!_isOnline) {
       _hasShownOfflineNoticeThisVisit = true;
     }
-    loadVaultPapers(
-      subject: _selectedSubject == 'All' ? null : _selectedSubject,
+    unawaited(
+      loadVaultPapers(
+        subject: _selectedSubject == 'All' ? null : _selectedSubject,
+      ),
     );
   }
 
@@ -565,32 +606,34 @@ class LibraryController extends ChangeNotifier {
     _isOnline = online;
     _hasShownOfflineNoticeThisVisit = false;
     if (_isOnline && _currentTabIndex == 1) {
-      loadVaultPapers(
-        subject: _selectedSubject == 'All' ? null : _selectedSubject,
+      unawaited(
+        loadVaultPapers(
+          subject: _selectedSubject == 'All' ? null : _selectedSubject,
+        ),
       );
     }
-    notifyListeners();
+    _safeNotify();
   }
 
   void setSearchQuery(String value) {
     _searchQuery = value;
-    notifyListeners();
+    _safeNotify();
   }
 
   void setLevel(String level) {
     _selectedLevel = level;
-    notifyListeners();
+    _safeNotify();
   }
 
   void setSubject(String subject) {
     _selectedSubject = subject;
-    loadVaultPapers(subject: subject == 'All' ? null : subject);
-    notifyListeners();
+    unawaited(loadVaultPapers(subject: subject == 'All' ? null : subject));
+    _safeNotify();
   }
 
   void setYear(int? year) {
     _selectedYear = year;
-    notifyListeners();
+    _safeNotify();
   }
 
   void resetFilters() {
@@ -598,8 +641,8 @@ class LibraryController extends ChangeNotifier {
     _selectedLevel = 'All Levels';
     _selectedSubject = 'All';
     _selectedYear = null;
-    loadVaultPapers();
-    notifyListeners();
+    unawaited(loadVaultPapers());
+    _safeNotify();
   }
 
   void openSubjectInVault(String homeSubject) {
@@ -613,19 +656,20 @@ class LibraryController extends ChangeNotifier {
 
     _selectedSubject = mappedSubject;
     selectTab(1);
-    loadVaultPapers(subject: mappedSubject);
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<void> loadVaultPapers({String? subject}) async {
+    if (_isDisposed) return;
     if (!_isOnline) {
       _isLoadingVault = false;
-      notifyListeners();
+      _safeNotify();
       return;
     }
 
+    final requestToken = ++_vaultRequestToken;
     _isLoadingVault = true;
-    notifyListeners();
+    _safeNotify();
 
     try {
       final normalizedSubject =
@@ -646,6 +690,8 @@ class LibraryController extends ChangeNotifier {
                 .order('year', ascending: false)
                 .order('code', ascending: true);
 
+      if (_isDisposed || requestToken != _vaultRequestToken) return;
+
       final loaded = (rows as List<dynamic>)
           .map(
             (item) =>
@@ -658,6 +704,7 @@ class LibraryController extends ChangeNotifier {
         _cachedPapers = List<ExamPaper>.from(loaded);
       }
     } catch (e, stackTrace) {
+      if (_isDisposed || requestToken != _vaultRequestToken) return;
       debugPrint('loadVaultPapers ERROR: $e');
       debugPrint('$stackTrace');
 
@@ -665,8 +712,10 @@ class LibraryController extends ChangeNotifier {
         _allPapers = List<ExamPaper>.from(_cachedPapers);
       }
     } finally {
-      _isLoadingVault = false;
-      notifyListeners();
+      if (requestToken == _vaultRequestToken) {
+        _isLoadingVault = false;
+        _safeNotify();
+      }
     }
   }
 
@@ -695,8 +744,8 @@ class LibraryController extends ChangeNotifier {
         assetPath: currentLast.assetPath,
       );
     }
-    _persistReadingState();
-    notifyListeners();
+    unawaited(_persistReadingState());
+    _safeNotify();
   }
 
   void recordOpenedPdf(LibraryPdf pdf) {
@@ -729,7 +778,7 @@ class LibraryController extends ChangeNotifier {
       pdfUrl: pdf.pdfUrl,
       assetPath: resolvedAssetPath,
     );
-    _persistReadingState();
-    notifyListeners();
+    unawaited(_persistReadingState());
+    _safeNotify();
   }
 }
