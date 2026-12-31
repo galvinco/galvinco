@@ -77,32 +77,61 @@ jobs:
           import re
           from pathlib import Path
 
-          def patch_gradle_file(path: Path) -> bool:
-              text = path.read_text(encoding="utf-8")
-              updated = re.sub(r'\bcompileSdkVersion\s*\(?\s*\d+\s*\)?', 'compileSdkVersion 36', text)
-              updated = re.sub(r'\bcompileSdk\s*=\s*\d+', 'compileSdk = 36', updated)
-              updated = re.sub(r'\bcompileSdk\s+\d+', 'compileSdk 36', updated)
+          def ensure_compile_sdk_36(build_file: Path) -> None:
+              text = build_file.read_text(encoding="utf-8")
+              if build_file.suffix == ".kts":
+                  updated = re.sub(r'\bcompileSdk\s*=\s*\d+', 'compileSdk = 36', text)
+                  if updated == text and "android {" in text:
+                      updated = re.sub(r'android\s*\{', 'android {\n    compileSdk = 36', text, count=1)
+              else:
+                  updated = re.sub(r'\bcompileSdkVersion\s+flutter\.compileSdkVersion\b', 'compileSdk 36', text)
+                  updated = re.sub(r'\bcompileSdk\s*=\s*flutter\.compileSdkVersion\b', 'compileSdk 36', text)
+                  updated = re.sub(r'\bcompileSdkVersion\s+\d+', 'compileSdk 36', text)
+                  updated = re.sub(r'\bcompileSdk\s*=\s*\d+', 'compileSdk 36', text)
+                  if "compileSdk 36" not in updated and re.search(r'\bandroid\s*\{', updated):
+                      updated = re.sub(r'android\s*\{', 'android {\n    compileSdk 36', updated, count=1)
               if updated != text:
-                  path.write_text(updated, encoding="utf-8")
-                  print(f"Patched compileSdk -> 36 in {path}")
-                  return True
-              return False
+                  build_file.write_text(updated, encoding="utf-8")
+                  print(f"Updated {build_file}")
 
-          # 1. Patch project android/ gradle files (.gradle and .gradle.kts)
           android_dir = Path("android")
           for gf in list(android_dir.rglob("build.gradle")) + list(android_dir.rglob("build.gradle.kts")):
-              patch_gradle_file(gf)
+              if gf.parent != android_dir:
+                  ensure_compile_sdk_36(gf)
 
-          # 2. Directly patch startapp_sdk inside pub cache
-          pkg_cfg = json.loads(Path(".dart_tool/package_config.json").read_text(encoding="utf-8"))
-          for pkg in pkg_cfg.get("packages", []):
-              if pkg.get("name") == "startapp_sdk":
-                  root_uri = pkg.get("rootUri", "")
-                  if root_uri.startswith("file://"):
-                      sdk_dir = Path(root_uri[len("file://"):])
-                      for gf in [sdk_dir / "android" / "build.gradle", sdk_dir / "android" / "build.gradle.kts"]:
-                          if gf.exists():
-                              patch_gradle_file(gf)
+          pkg_cfg_path = Path(".dart_tool/package_config.json")
+          if pkg_cfg_path.exists():
+              pkg_cfg = json.loads(pkg_cfg_path.read_text(encoding="utf-8"))
+              for pkg in pkg_cfg.get("packages", []):
+                  if pkg.get("name") == "startapp_sdk":
+                      root_uri = pkg.get("rootUri", "")
+                      if root_uri.startswith("file://"):
+                          sdk_dir = Path(root_uri[len("file://"):])
+                          for gf in [sdk_dir / "android" / "build.gradle", sdk_dir / "android" / "build.gradle.kts"]:
+                              if gf.exists():
+                                  ensure_compile_sdk_36(gf)
+
+          init_script = Path.home() / ".gradle" / "init.d" / "startapp_compile_sdk.gradle"
+          init_script.parent.mkdir(parents=True, exist_ok=True)
+          init_script.write_text(
+              """
+              gradle.beforeProject { project ->
+                  if (project.name == 'startapp_sdk') {
+                      project.ext.set('compileSdkVersion', 36)
+                      project.ext.set('targetSdkVersion', 36)
+                  }
+              }
+              gradle.afterProject { project ->
+                  if (project.plugins.hasPlugin('com.android.library') || project.plugins.hasPlugin('com.android.application')) {
+                      def current = project.android.compileSdk
+                      if (current == null || current < 36) {
+                          project.android.compileSdk = 36
+                      }
+                  }
+              }
+              """.strip() + "\n",
+              encoding="utf-8",
+          )
           PY
 
       - name: Guard against leftover AdMob/UMP symbols
