@@ -56,7 +56,6 @@ Future<void> _initServices() async {
       _supabaseReady.value = true;
       unawaited(UsageTracker.instance.startSession(appVersion: '1.0.0+1'));
     } catch (e, stack) {
-      // Allow UI to proceed offline/degraded instead of trapping on splash.
       _supabaseReady.value = true;
       _caughtError.value = 'Supabase init warning: $e\n$stack';
     }
@@ -68,7 +67,6 @@ Future<void> _initServices() async {
     await AdConsentService.initializeConsentAndAds()
         .timeout(const Duration(seconds: 8));
   } catch (e, stack) {
-    // Non-fatal for core app launch.
     _caughtError.value = 'AdConsent init warning: $e\n$stack';
   }
 }
