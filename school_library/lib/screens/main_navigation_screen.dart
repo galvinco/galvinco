@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import '../services/usage_tracker.dart';
 import '../state/library_controller.dart';
 import 'exam_vault_tab.dart';
 import 'home_tab.dart';
@@ -12,7 +15,8 @@ class MainNavigationScreen extends StatefulWidget {
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
 
-class _MainNavigationScreenState extends State<MainNavigationScreen> {
+class _MainNavigationScreenState extends State<MainNavigationScreen>
+    with WidgetsBindingObserver {
   static const Color navyBg = Color(0xFF121622);
   static const Color navBg = Color(0xFF1A2030);
   static const Color goldAccent = Color(0xFFD99B26);
@@ -22,8 +26,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller = LibraryController();
     _controller.addListener(_onControllerChanged);
+    unawaited(UsageTracker.instance.startSession(appVersion: '1.0.0+1'));
   }
 
   void _onControllerChanged() {
@@ -33,7 +39,20 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(UsageTracker.instance.onAppResumed(appVersion: '1.0.0+1'));
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      unawaited(UsageTracker.instance.onAppPaused());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(UsageTracker.instance.onAppPaused());
     _controller.removeListener(_onControllerChanged);
     _controller.dispose();
     super.dispose();
@@ -134,7 +153,3 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     );
   }
 }
-
-
-
-
