@@ -69,37 +69,40 @@ jobs:
         working-directory: ${{ steps.app_root.outputs.path }}
         run: flutter pub get
 
-      - name: Enforce compileSdk 36 on library subprojects
+      - name: Patch startapp_sdk and app compileSdk to 36
         working-directory: ${{ steps.app_root.outputs.path }}
         run: |
           python3 - <<'PY'
-          from pathlib import Path
+          import json
           import re
+          from pathlib import Path
 
-          android_dir = Path("android")
-          for gradle_file in list(android_dir.rglob("build.gradle")) + list(android_dir.rglob("build.gradle.kts")):
-              text = gradle_file.read_text(encoding="utf-8")
-              updated = re.sub(r'\bcompileSdk\s*=\s*\d+', 'compileSdk = 36', text)
-              updated = re.sub(r'\bcompileSdkVersion\s+\d+', 'compileSdkVersion 36', updated)
+          def patch_gradle_file(path: Path) -> bool:
+              text = path.read_text(encoding="utf-8")
+              updated = re.sub(r'\bcompileSdkVersion\s*\(?\s*\d+\s*\)?', 'compileSdkVersion 36', text)
+              updated = re.sub(r'\bcompileSdk\s*=\s*\d+', 'compileSdk = 36', updated)
+              updated = re.sub(r'\bcompileSdk\s+\d+', 'compileSdk 36', updated)
               if updated != text:
-                  gradle_file.write_text(updated, encoding="utf-8")
+                  path.write_text(updated, encoding="utf-8")
+                  print(f"Patched compileSdk -> 36 in {path}")
+                  return True
+              return False
 
-          root_gradle = android_dir / "build.gradle"
-          if root_gradle.exists():
-              text = root_gradle.read_text(encoding="utf-8")
-              hook = """
-          subprojects {
-              afterEvaluate { project ->
-                  if (project.plugins.hasPlugin('com.android.library') || project.plugins.hasPlugin('com.android.application')) {
-                      project.android {
-                          compileSdk 36
-                      }
-                  }
-              }
-          }
-          """
-              if "compileSdk 36" not in text:
-                  root_gradle.write_text(text + "\n" + hook, encoding="utf-8")
+          # 1. Patch project android/ gradle files (.gradle and .gradle.kts)
+          android_dir = Path("android")
+          for gf in list(android_dir.rglob("build.gradle")) + list(android_dir.rglob("build.gradle.kts")):
+              patch_gradle_file(gf)
+
+          # 2. Directly patch startapp_sdk inside pub cache
+          pkg_cfg = json.loads(Path(".dart_tool/package_config.json").read_text(encoding="utf-8"))
+          for pkg in pkg_cfg.get("packages", []):
+              if pkg.get("name") == "startapp_sdk":
+                  root_uri = pkg.get("rootUri", "")
+                  if root_uri.startswith("file://"):
+                      sdk_dir = Path(root_uri[len("file://"):])
+                      for gf in [sdk_dir / "android" / "build.gradle", sdk_dir / "android" / "build.gradle.kts"]:
+                          if gf.exists():
+                              patch_gradle_file(gf)
           PY
 
       - name: Guard against leftover AdMob/UMP symbols
