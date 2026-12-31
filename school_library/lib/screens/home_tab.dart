@@ -384,6 +384,3 @@ class _SubjectTileData {
     required this.tileColor,
   });
 }
-
-
-
