@@ -69,6 +69,39 @@ jobs:
         working-directory: ${{ steps.app_root.outputs.path }}
         run: flutter pub get
 
+      - name: Enforce compileSdk 36 on library subprojects
+        working-directory: ${{ steps.app_root.outputs.path }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          android_dir = Path("android")
+          for gradle_file in list(android_dir.rglob("build.gradle")) + list(android_dir.rglob("build.gradle.kts")):
+              text = gradle_file.read_text(encoding="utf-8")
+              updated = re.sub(r'\bcompileSdk\s*=\s*\d+', 'compileSdk = 36', text)
+              updated = re.sub(r'\bcompileSdkVersion\s+\d+', 'compileSdkVersion 36', updated)
+              if updated != text:
+                  gradle_file.write_text(updated, encoding="utf-8")
+
+          root_gradle = android_dir / "build.gradle"
+          if root_gradle.exists():
+              text = root_gradle.read_text(encoding="utf-8")
+              hook = """
+subprojects {
+    afterEvaluate { project ->
+        if (project.plugins.hasPlugin('com.android.library') || project.plugins.hasPlugin('com.android.application')) {
+            project.android {
+                compileSdk 36
+            }
+        }
+    }
+}
+"""
+              if "compileSdk 36" not in text:
+                  root_gradle.write_text(text + "\n" + hook, encoding="utf-8")
+          PY
+
       - name: Guard against leftover AdMob/UMP symbols
         working-directory: ${{ steps.app_root.outputs.path }}
         run: |
