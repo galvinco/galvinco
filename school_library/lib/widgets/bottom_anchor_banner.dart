@@ -1,7 +1,7 @@
-import 'dart:io';
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:startapp_sdk/startapp_sdk.dart';
 
 enum AnchorBannerPlacement {
   home,
@@ -19,30 +19,14 @@ class BottomAnchorBanner extends StatefulWidget {
     this.backgroundColor = const Color(0xFF121622),
   });
 
-  static const String _androidTestBannerId =
-      'ca-app-pub-3940256099942544/6300978111';
-
-  static const String _homeBannerId =
-      'ca-app-pub-9733054422329844/3729929119';
-  static const String _examVaultBannerId =
-      'ca-app-pub-9733054422329844/7286030748';
-  static const String _profileBannerId =
-      'ca-app-pub-9733054422329844/9123379108';
-
-  String get _adUnitId {
-    if (kDebugMode) {
-      return _androidTestBannerId;
-    }
-    if (!Platform.isAndroid) {
-      return _androidTestBannerId;
-    }
+  String get _placementTag {
     switch (placement) {
       case AnchorBannerPlacement.home:
-        return _homeBannerId;
+        return 'home_screen';
       case AnchorBannerPlacement.examVault:
-        return _examVaultBannerId;
+        return 'exam_vault';
       case AnchorBannerPlacement.profile:
-        return _profileBannerId;
+        return 'profile';
     }
   }
 
@@ -51,60 +35,54 @@ class BottomAnchorBanner extends StatefulWidget {
 }
 
 class _BottomAnchorBannerState extends State<BottomAnchorBanner> {
-  BannerAd? _bannerAd;
+  final StartAppSdk _startAppSdk = StartAppSdk();
+  StartAppBannerAd? _bannerAd;
   bool _isLoaded = false;
+
+  static bool get _isSupportedPlatform =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   @override
   void initState() {
     super.initState();
-    _loadAd();
+    unawaited(_loadAd());
   }
 
   Future<void> _loadAd() async {
-    try {
-      final canRequestAds = await ConsentInformation.instance.canRequestAds();
-      if (!canRequestAds || !mounted) return;
+    if (!_isSupportedPlatform) return;
 
-      final ad = BannerAd(
-        adUnitId: widget._adUnitId,
-        size: AdSize.banner,
-        request: const AdRequest(),
-        listener: BannerAdListener(
-          onAdLoaded: (ad) {
-            if (!mounted) {
-              ad.dispose();
-              return;
-            }
-            setState(() {
-              _bannerAd = ad as BannerAd;
-              _isLoaded = true;
-            });
-          },
-          onAdFailedToLoad: (ad, error) {
-            ad.dispose();
-            if (mounted) {
-              setState(() {
-                _bannerAd = null;
-                _isLoaded = false;
-              });
-            }
-          },
-        ),
+    try {
+      final ad = await _startAppSdk.loadBannerAd(
+        StartAppBannerType.BANNER,
+        prefs: StartAppAdPreferences(adTag: widget._placementTag),
+        onAdImpression: () {},
+        onAdClicked: () {},
       );
-      await ad.load();
+      if (!mounted) return;
+      setState(() {
+        _bannerAd = ad;
+        _isLoaded = true;
+      });
+    } on StartAppException {
+      if (!mounted) return;
+      setState(() {
+        _bannerAd = null;
+        _isLoaded = false;
+      });
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _bannerAd = null;
-          _isLoaded = false;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _bannerAd = null;
+        _isLoaded = false;
+      });
     }
   }
 
   @override
   void dispose() {
-    _bannerAd?.dispose();
+    _bannerAd = null;
     super.dispose();
   }
 
@@ -121,14 +99,9 @@ class _BottomAnchorBannerState extends State<BottomAnchorBanner> {
       padding: const EdgeInsets.symmetric(vertical: 4),
       alignment: Alignment.center,
       child: SizedBox(
-        width: ad.size.width.toDouble(),
-        height: ad.size.height.toDouble(),
-        child: AdWidget(ad: ad),
+        height: 56,
+        child: StartAppBanner(ad),
       ),
     );
   }
 }
-
-
-
-
