@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'screens/splash_screen.dart';
 import 'services/ad_consent_service.dart';
+import 'services/usage_tracker.dart';
 
 const String kSupabaseUrl = 'https://jmlqmmeadffjyusdwrsq.supabase.co';
 const String kSupabasePublishableKey =
@@ -53,6 +54,7 @@ Future<void> _initServices() async {
       ).timeout(const Duration(seconds: 10));
       _supabaseInitialized = true;
       _supabaseReady.value = true;
+      unawaited(UsageTracker.instance.startSession(appVersion: '1.0.0+1'));
     } catch (e, stack) {
       // Allow UI to proceed offline/degraded instead of trapping on splash.
       _supabaseReady.value = true;
