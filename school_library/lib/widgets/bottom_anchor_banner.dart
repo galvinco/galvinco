@@ -38,6 +38,7 @@ class _BottomAnchorBannerState extends State<BottomAnchorBanner> {
   final StartAppSdk _startAppSdk = StartAppSdk();
   StartAppBannerAd? _bannerAd;
   bool _isLoaded = false;
+  String? _lastError;
 
   static bool get _isSupportedPlatform =>
       !kIsWeb &&
@@ -54,28 +55,38 @@ class _BottomAnchorBannerState extends State<BottomAnchorBanner> {
     if (!_isSupportedPlatform) return;
 
     try {
+      _startAppSdk.setTestAdsEnabled(true);
       final ad = await _startAppSdk.loadBannerAd(
         StartAppBannerType.BANNER,
         prefs: StartAppAdPreferences(adTag: widget._placementTag),
-        onAdImpression: () {},
-        onAdClicked: () {},
+        onAdImpression: () {
+          debugPrint('StartApp test impression: ${widget._placementTag}');
+        },
+        onAdClicked: () {
+          debugPrint('StartApp test click: ${widget._placementTag}');
+        },
       );
       if (!mounted) return;
       setState(() {
         _bannerAd = ad;
         _isLoaded = true;
+        _lastError = null;
       });
-    } on StartAppException {
+    } on StartAppException catch (e) {
+      debugPrint('StartAppException (${widget._placementTag}): ${e.message}');
       if (!mounted) return;
       setState(() {
         _bannerAd = null;
         _isLoaded = false;
+        _lastError = e.message;
       });
-    } catch (_) {
+    } catch (e) {
+      debugPrint('StartApp banner error (${widget._placementTag}): $e');
       if (!mounted) return;
       setState(() {
         _bannerAd = null;
         _isLoaded = false;
+        _lastError = '$e';
       });
     }
   }
@@ -90,6 +101,20 @@ class _BottomAnchorBannerState extends State<BottomAnchorBanner> {
   Widget build(BuildContext context) {
     final ad = _bannerAd;
     if (!_isLoaded || ad == null) {
+      if (kDebugMode && _lastError != null) {
+        return Container(
+          width: double.infinity,
+          color: widget.backgroundColor,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          alignment: Alignment.center,
+          child: Text(
+            'StartApp test error (${widget._placementTag}): $_lastError',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Color(0xFFD4AF37), fontSize: 11),
+          ),
+        );
+      }
       return const SizedBox.shrink();
     }
 
